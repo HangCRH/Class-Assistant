@@ -1,0 +1,27 @@
+# Python 编译产物
+__pycache__/
+*.py[cod]
+
+# 虚拟环境
+.venv/
+venv/
+
+# 本地数据库（演示数据由 seed.py 生成，不入库）
+*.db
+*.sqlite3
+
+# 导出的文件
+exports/
+
+# 离线安装包（只在交付 zip 里带，不进仓库）
+wheels/
+*.zip
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Office 临时文件
+~$*
