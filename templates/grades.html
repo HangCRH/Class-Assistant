@@ -2,7 +2,7 @@
 {% from "_pager.html" import render_pager %}
 {% block title %}成绩分析 {{ site_title }}{% endblock %}
 {% block page_title %}成绩分析{% endblock %}
-{% block page_desc %}<p>加权总评、排名、统计与分数段分布</p>{% endblock %}
+{% block page_desc %}<p>{% if subject %}<span class="tag">{{ subject }}</span>{% endif %}<span>加权总评、排名、统计与分数段分布</span></p>{% endblock %}
 {% block topbar_actions %}
 {% if can("grades.edit") %}
 <a class="btn" href="{{ url_for('grades_edit') }}">录入成绩</a>
@@ -49,10 +49,17 @@
       <p><span>缺项显示 —，总评按已录入项重算权重</span></p>
     </div>
   </div>
+  <div class="chips chips-sub">
+    <span class="chips-label">科目</span>
+    <a class="chip {% if not subject %}active{% endif %}" href="{{ url_for('grades_list', group=group) }}">全部<span class="num">{{ subject_counts.total }}</span></a>
+    {% for item in subject_counts.subjects %}
+    <a class="chip {% if subject == item.name %}active{% endif %}" href="{{ url_for('grades_list', group=group, subject=item.name) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
+    {% endfor %}
+  </div>
   <div class="chips">
-    <a class="chip {% if not group %}active{% endif %}" href="{{ url_for('grades_list') }}">全部学生<span class="num">{{ group_counts.total }}</span></a>
+    <a class="chip {% if not group %}active{% endif %}" href="{{ url_for('grades_list', subject=subject) }}">全部学生<span class="num">{{ group_counts.total }}</span></a>
     {% for item in group_counts.groups %}
-    <a class="chip {% if group == item.name %}active{% endif %}" href="{{ url_for('grades_list', group=item.name) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
+    <a class="chip {% if group == item.name %}active{% endif %}" href="{{ url_for('grades_list', group=item.name, subject=subject) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
     {% endfor %}
   </div>
   {% if records %}
@@ -64,7 +71,7 @@
           <th>学号</th>
           <th>姓名</th>
           {% for exam in exams %}
-          <th>{{ exam.name }} {{ "%g"|format(exam.weight * 100) }}%</th>
+          <th>{{ exam.name }} <span class="tag">{{ exam.subject or "未分科" }}</span> {{ "%g"|format(exam.weight * 100) }}%</th>
           {% endfor %}
           <th>加权总评</th>
           <th>等级</th>

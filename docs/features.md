@@ -230,6 +230,7 @@ wang
 | 字段 | 说明 |
 |---|---|
 | 作业名称 | 点击进入 `/homework/<id>` |
+| 科目 | 科目标签；老数据为空时显示「未分科」 |
 | 截止日期 | 如 2026-12-20 |
 | 提交统计 | 已交 / 迟交 / 未交 三个数字（颜色区分） |
 | 操作 | 「查看」进入详情；导出预警 CSV 入口（`can("homework.export")`） |
@@ -246,9 +247,11 @@ wang
 | 字段 | 校验 |
 |---|---|
 | 作业名称 | 必填，最长 100 字符 |
+| 科目 | 必填，最长 50 字符；默认读取教师账号 `accounts.subject`，无 `homework.subject.other` 权限时固定为本人科目，有权限时可修改为其他科目 |
 | 截止日期 | 必填，日期输入 |
 | 说明（可选） | 最长 500 字符 |
 
+- 教师账号未设置科目且没有 `homework.subject.other` 权限时阻止添加，提示联系管理员设置教师科目。
 - 提交成功：重定向回 `/homework` 并 flash「已添加作业」。
 - 页面左上提供「返回作业一览」链接。
 - 已存在时必须校验同名作业？默认允许重名，但可在提交后提示；本阶段不强制唯一。
@@ -270,12 +273,12 @@ wang
 
 - **权限**：`grades.view`。
 - 顶部操作区：「录入成绩」按钮（`can("grades.edit")` 显示，跳 `/grades/edit`）；「成绩项设置」按钮（`can("grades.exam.create")` 显示，跳 `/grades/exams`）。
-- 统计卡片：平均分、最高分、最低分、及格率、优秀率（按当前筛选范围计算）。
+- 统计卡片：平均分、最高分、最低分、及格率、优秀率（按当前科目 / 分组筛选范围计算）。
+- 科目筛选 chip：全部 + 各科目（带成绩项数量）；选择某科目后只使用该科目的成绩项计算总评、排名、统计与分布。
 - 分组 chip：
   - 全部学生
   - 各分组（第一组 / 第二组 ... 带人数）
-  - 若后续需要，可增加「按成绩项查看」（平时 / 期中 / 期末）
-- 成绩列表：排名、学号、姓名、各成绩项、加权总评、等级（如优秀 / 及格 / 不及格）；分页每页 20 人。
+- 成绩列表：排名、学号、姓名、各成绩项（表头带科目标签）、加权总评、等级（如优秀 / 及格 / 不及格）；分页每页 20 人。
 - 缺项显示 `—`；总评按剔除缺项后重算分母。
 - 分数段分布横条图保留，放在列表下方或右侧，随筛选范围变化。
 - 排名使用竞赛排名法（1, 2, 2, 4）。
@@ -284,7 +287,7 @@ wang
 
 - **权限**：`grades.edit`；有 `grades.view` 但无该权限时，保留成绩模块标签栏，内容区显示内联 403「你没有权限查看此页面」。
 - 顶部：返回链接、「保存成绩」按钮。
-- 若有多个成绩项，可用顶部 chip 切换当前要录入的成绩项（全部 / 平时 / 期中 / 期末）。
+- 顶部有科目筛选 chip（全部 / 各科目）与成绩项筛选 chip（全部 / 当前科目下各成绩项，带科目标签与权重）；切换科目后只显示该科目的成绩项。
 - 列表分页（每页 20 人）：学号、姓名、输入框（0~100，留空表示缺考）。
 - 保存后重定向回同一页 / 同一筛选。
 - 校验：非数字、超出 0~100 拒绝并 flash 提示。
@@ -292,8 +295,8 @@ wang
 ### 6.3 成绩项设置 `/grades/exams`
 
 - **权限**：`grades.exam.create`；有 `grades.view` 但无该权限时，保留成绩模块标签栏，内容区显示内联 403「你没有权限查看此页面」。
-- 展示现有成绩项名称、权重、总权重是否等于 1（不等时提示但不强制阻止）。
-- 可新增成绩项：名称必填、权重 > 0；后续可补充编辑 / 删除（可选）。
+- 展示现有成绩项名称、科目标签、权重，并按科目分别检查权重合计是否为 1（不等时提示但不强制阻止）。
+- 可新增成绩项：名称必填、同一科目下不重名、科目必填、权重 > 0；科目默认读取教师账号 `accounts.subject`，无 `grades.subject.other` 权限时固定本人科目，有权限时可改为其他科目；未设置科目且无权限时阻止添加。
 - 返回成绩统计链接。
 
 ## 7. 加权点名 `/rollcall`
@@ -535,9 +538,9 @@ p_i = w_i / Σ w_i
 | `permissions` | 权限目录 | `key`、`name`、`group_name`、`description` | `key` 为主键，如 `grades.edit` |
 | `role_permissions` | 角色拥有的权限 | `role_id`、`permission_key` | 联合主键；外键级联删除；`super_admin` 不写入此表，代码直接放行全部权限 |
 | `call_records` | 点名记录 | `id`、`student_id`、`called_at`、`note` | `student_id` 引用 `students.id`，级联删除 |
-| `assignments` | 作业 | `id`、`title`、`due_date`、`description` | `title` 必填，最长 100 字符；`due_date` 为 `YYYY-MM-DD`；`description` 可空 |
+| `assignments` | 作业 | `id`、`title`、`due_date`、`description`、`subject` | `title` 必填，最长 100 字符；`due_date` 为 `YYYY-MM-DD`；`description` 可空；`subject` 为科目标签 |
 | `submissions` | 作业提交情况 | `id`、`assignment_id`、`student_id`、`status` | `status IN ('submitted','late','missing')`；`UNIQUE(assignment_id, student_id)`；未记录视为 `missing` |
-| `exams` | 成绩项 | `id`、`name`、`weight` | 例：平时成绩 0.3、期中考试 0.3、期末考试 0.4 |
+| `exams` | 成绩项 | `id`、`name`、`weight`、`subject` | 例：平时成绩 0.3、期中考试 0.3、期末考试 0.4；同一科目下名称唯一；`subject` 为科目标签 |
 | `scores` | 成绩 | `id`、`exam_id`、`student_id`、`score` | `score` 可为 NULL（缺考 / 未录入）；`UNIQUE(exam_id, student_id)` |
 | `settings` | 键值配置 | `key`、`value` | 班级信息、系统配置；键见 10.3 |
 
@@ -557,6 +560,8 @@ ALTER TABLE accounts ADD COLUMN subject TEXT NOT NULL DEFAULT '';
 
 -- assignments 增加说明字段（添加作业页的「说明（可选）」）
 ALTER TABLE assignments ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE assignments ADD COLUMN subject TEXT NOT NULL DEFAULT '';
+ALTER TABLE exams ADD COLUMN subject TEXT NOT NULL DEFAULT '';
 ```
 
 - 若不想用 `ALTER TABLE`（SQLite 旧版本限制），建表时直接把这些列写进 `schema.sql`。
@@ -596,13 +601,13 @@ ALTER TABLE assignments ADD COLUMN description TEXT NOT NULL DEFAULT '';
 | `/rollcall` | GET | `rollcall.view` | 加权点名 |
 | `/api/rollcall` | POST | `rollcall.use` | 执行点名（见 api.md 5.3） |
 | `/homework` | GET | `homework.view` | 作业一览（按日期 + 筛选 + 分页） |
-| `/homework/add` | GET/POST | `homework.create` | 添加作业 |
+| `/homework/add` | GET/POST | `homework.create`（其他科目还需 `homework.subject.other`） | 添加作业 |
 | `/homework/<id>` | GET | `homework.view` | 作业详情录入 |
 | `/homework/<id>/save` | POST | `homework.edit` | 保存提交状态 |
 | `/homework/export.csv` | GET | `homework.export` | 导出预警名单 |
-| `/grades` | GET | `grades.view` | 成绩统计一览 |
-| `/grades/edit` | GET/POST | `grades.edit` | 录入成绩（按页筛选） |
-| `/grades/exams` | GET/POST | `grades.exam.create` | 成绩项设置 |
+| `/grades` | GET | `grades.view` | 成绩统计一览（支持 `subject` / `group` 筛选） |
+| `/grades/edit` | GET/POST | `grades.edit` | 录入成绩（支持 `subject` / `exam` / 页筛选） |
+| `/grades/exams` | GET/POST | `grades.exam.create`（其他科目还需 `grades.subject.other`） | 成绩项设置 |
 | `/manage` | GET | 任意管理中心权限 | 重定向到可访问的第一个子页面 |
 | `/manage/class` | GET/POST | `class.view` / `class.edit`；学生、教师操作按对应权限 | 班级设置 |
 | `/manage/accounts` | GET | `account.view` | 账号管理 |
@@ -663,18 +668,18 @@ API 路由无权限返回 403 JSON。
 
 ### 13.4 作业
 
-- [ ] 作业一览按截止日期倒序、分组 chip 筛选（全部 / 进行中 / 已截止 / 有未交）、分页每页 10 条。
-- [ ] 添加作业独立子页：名称必填、日期必填、说明可选；无权限时显示右侧权限提示。
+- [ ] 作业一览按截止日期倒序、分组 chip 筛选（全部 / 进行中 / 已截止 / 有未交）、分页每页 10 条，并显示科目标签。
+- [ ] 添加作业独立子页：名称必填、科目默认锁定本人任教学科、日期必填、说明可选；有 `homework.subject.other` 时可填写其他科目，未设置科目且无权限时阻止提交；无权限时显示右侧权限提示。
 - [ ] 作业详情按状态 chip 筛选、分页每页 20 人，保存后回到原筛选页；未记录默认未交。
 - [ ] 连续未交次数统计正确（至少 2 次进入预警）。
 - [ ] 导出 CSV 带 BOM，Excel 打开中文不乱码。
 
 ### 13.5 成绩
 
-- [ ] 成绩统计按分组筛选、分页每页 20 人；统计卡片、分数段分布随筛选变化。
+- [ ] 成绩统计按科目 / 分组筛选、分页每页 20 人；统计卡片、分数段分布随筛选变化。
 - [ ] 缺项显示 `—`，总评剔除缺项重算分母；排名为 1, 2, 2, 4。
-- [ ] 录入成绩独立子页：留空表示缺考，非数字 / 超范围拒绝；保存后回到原页。
-- [ ] 成绩项设置可新增成绩项，权重合计不等于 1 时给出提示。
+- [ ] 录入成绩独立子页：支持科目与成绩项筛选；留空表示缺考，非数字 / 超范围拒绝；保存后回到原页。
+- [ ] 成绩项设置可新增成绩项（科目默认锁定本人任教学科，`grades.subject.other` 可改），同一科目下不重名，按科目分别提示权重合计不等于 1。
 
 ### 13.6 加权点名
 

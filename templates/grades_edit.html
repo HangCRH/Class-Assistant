@@ -14,10 +14,17 @@
     </div>
   </div>
 
+  <div class="chips chips-sub">
+    <span class="chips-label">科目</span>
+    <a class="chip {% if not subject_filter %}active{% endif %}" href="{{ url_for('grades_edit') }}">全部<span class="num">{{ subject_counts.total }}</span></a>
+    {% for item in subject_counts.subjects %}
+    <a class="chip {% if subject_filter == item.name %}active{% endif %}" href="{{ url_for('grades_edit', subject=item.name) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
+    {% endfor %}
+  </div>
   <div class="chips">
-    <a class="chip {% if not exam_filter %}active{% endif %}" href="{{ url_for('grades_edit') }}">全部成绩项</a>
-    {% for exam in exams %}
-    <a class="chip {% if exam_filter == exam.id|string %}active{% endif %}" href="{{ url_for('grades_edit', exam=exam.id) }}">{{ exam.name }} {{ "%g"|format(exam.weight * 100) }}%</a>
+    <a class="chip {% if not exam_filter %}active{% endif %}" href="{{ url_for('grades_edit', subject=subject_filter) }}">全部成绩项</a>
+    {% for exam in exam_options %}
+    <a class="chip {% if exam_filter == exam.id|string %}active{% endif %}" href="{{ url_for('grades_edit', subject=subject_filter, exam=exam.id) }}">{{ exam.name }} <span class="tag">{{ exam.subject or "未分科" }}</span> {{ "%g"|format(exam.weight * 100) }}%</a>
     {% endfor %}
   </div>
 
@@ -28,6 +35,7 @@
   {% elif rows %}
   <form method="post" action="{{ url_for('grades_edit') }}">
     {{ csrf_field() }}
+    <input type="hidden" name="subject" value="{{ subject_filter }}">
     <input type="hidden" name="exam" value="{{ exam_filter }}">
     <input type="hidden" name="page" value="{{ meta.page }}">
     <div class="table-wrap">
@@ -37,7 +45,7 @@
             <th>学号</th>
             <th>姓名</th>
             {% for exam in displayed_exams %}
-            <th>{{ exam.name }} {{ "%g"|format(exam.weight * 100) }}%</th>
+            <th>{{ exam.name }} <span class="tag">{{ exam.subject or "未分科" }}</span> {{ "%g"|format(exam.weight * 100) }}%</th>
             {% endfor %}
           </tr>
         </thead>

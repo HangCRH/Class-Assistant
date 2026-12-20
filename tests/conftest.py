@@ -1,4 +1,5 @@
 import pytest
+from werkzeug.security import generate_password_hash
 
 import db
 import seed
@@ -76,3 +77,35 @@ def login(client, username, password):
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/")
     return response
+
+
+def create_teacher_with_perms(app, username, subject, perms, password="pass123"):
+    with app.app_context():
+        conn = db.get_db()
+        cursor = conn.execute(
+            "INSERT INTO roles (code, name, description, is_system, created_at) "
+            "VALUES (?, ?, '', 0, '2026-01-01 00:00:00')",
+            ("custom_" + username, "自定义_" + username),
+        )
+        role_id = cursor.lastrowid
+        for key in perms:
+            conn.execute(
+                "INSERT INTO role_permissions (role_id, permission_key) VALUES (?, ?)",
+                (role_id, key),
+            )
+        conn.execute(
+            "INSERT INTO accounts "
+            "(username, password_hash, type, role_id, display_name, subject, active, created_at) "
+            "VALUES (?, ?, 'teacher', ?, ?, ?, 1, '2026-01-01 00:00:00')",
+            (
+                username,
+                generate_password_hash(password),
+                role_id,
+                username,
+                subject,
+            ),
+        )
+        conn.commit()
+    client = app.test_client()
+    login(client, username, password)
+    return client

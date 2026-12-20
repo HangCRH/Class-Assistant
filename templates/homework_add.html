@@ -11,11 +11,18 @@
       <h2>添加作业</h2>
     </div>
   </div>
+  {% if subject_blocked %}
+  <div class="notice warning">当前账号未设置任教学科，请联系管理员在教师资料中设置科目后再添加作业。</div>
+  {% endif %}
   <form method="post" action="{{ url_for('homework_add') }}" class="form-grid">
     {{ csrf_field() }}
     <div class="form-row">
       <label for="title">作业名称</label>
       <input id="title" name="title" type="text" maxlength="100" required value="{{ form.title }}">
+    </div>
+    <div class="form-row">
+      <label for="subject">科目</label>
+      <input id="subject" name="subject" type="text" maxlength="50" required value="{{ form.subject }}" {% if not subject_editable %}readonly{% endif %} placeholder="{% if subject_editable %}默认本人任教学科，可填写其他科目{% else %}本人任教学科{% endif %}">
     </div>
     <div class="form-row">
       <label for="due_date">截止日期</label>
@@ -27,7 +34,7 @@
     </div>
     <div class="form-actions form-row-wide">
       <a class="btn" href="{{ url_for('homework_list') }}">取消</a>
-      <button type="submit" class="btn btn-primary">添加作业</button>
+      <button type="submit" class="btn btn-primary" {% if subject_blocked %}disabled{% endif %}>添加作业</button>
     </div>
   </form>
 </section>

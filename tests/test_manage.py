@@ -177,6 +177,30 @@ def test_settings_and_system_info(admin_client):
     assert len(response.get_json()["data"]["items"]) == 20
 
 
+def test_account_integrity_error_message_mapping():
+    assert (
+        accounts_service._account_integrity_message(
+            sqlite3.IntegrityError("UNIQUE constraint failed: accounts.username"),
+            "账号数据无效",
+        )
+        == "用户名已存在"
+    )
+    assert (
+        accounts_service._account_integrity_message(
+            sqlite3.IntegrityError("UNIQUE constraint failed: accounts.student_id"),
+            "账号数据无效",
+        )
+        == "该学生已关联其他学生账号"
+    )
+    assert (
+        accounts_service._account_integrity_message(
+            sqlite3.IntegrityError("some other constraint"),
+            "账号数据无效",
+        )
+        == "账号数据无效"
+    )
+
+
 def test_student_account_link_and_login_view(admin_client, app):
     with app.app_context():
         import db

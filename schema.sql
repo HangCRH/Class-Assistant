@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS assignments (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     title       TEXT    NOT NULL,
     due_date    TEXT    NOT NULL,
-    description TEXT    NOT NULL DEFAULT ''
+    description TEXT    NOT NULL DEFAULT '',
+    subject     TEXT    NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS submissions (
@@ -65,9 +66,10 @@ CREATE TABLE IF NOT EXISTS submissions (
 );
 
 CREATE TABLE IF NOT EXISTS exams (
-    id     INTEGER PRIMARY KEY AUTOINCREMENT,
-    name   TEXT    NOT NULL,
-    weight REAL    NOT NULL DEFAULT 0
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT    NOT NULL,
+    weight  REAL    NOT NULL DEFAULT 0,
+    subject TEXT    NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS scores (

@@ -124,14 +124,15 @@ def seed_demo(conn):
         )
 
     exams = [
-        ("平时成绩", 0.3),
-        ("期中考试", 0.3),
-        ("期末考试", 0.4),
+        ("平时成绩", 0.3, "信息技术"),
+        ("期中考试", 0.3, "信息技术"),
+        ("期末考试", 0.4, "信息技术"),
     ]
     exam_ids = []
-    for name, weight in exams:
+    for name, weight, subject in exams:
         cursor = conn.execute(
-            "INSERT INTO exams (name, weight) VALUES (?, ?)", (name, weight)
+            "INSERT INTO exams (name, weight, subject) VALUES (?, ?, ?)",
+            (name, weight, subject),
         )
         exam_ids.append(cursor.lastrowid)
 
@@ -151,17 +152,17 @@ def seed_demo(conn):
             )
 
     assignments = [
-        ("作业一：变量与输入", (today - timedelta(days=12)).isoformat(), "练习变量的定义与基本输入输出。"),
-        ("作业二：条件与循环", (today - timedelta(days=8)).isoformat(), "完成分支与循环结构的练习。"),
-        ("作业三：列表与字典", (today - timedelta(days=4)).isoformat(), "整理一组数据并统计频次。"),
-        ("作业四：函数与模块", (today + timedelta(days=2)).isoformat(), "把作业三拆分为函数并封装成模块。"),
-        ("作业五：文件读写", (today + timedelta(days=6)).isoformat(), "读取本地文件并输出处理结果。"),
+        ("作业一：变量与输入", (today - timedelta(days=12)).isoformat(), "练习变量的定义与基本输入输出。", "信息技术"),
+        ("作业二：条件与循环", (today - timedelta(days=8)).isoformat(), "完成分支与循环结构的练习。", "信息技术"),
+        ("作业三：列表与字典", (today - timedelta(days=4)).isoformat(), "整理一组数据并统计频次。", "信息技术"),
+        ("作业四：函数与模块", (today + timedelta(days=2)).isoformat(), "把作业三拆分为函数并封装成模块。", "信息技术"),
+        ("作业五：文件读写", (today + timedelta(days=6)).isoformat(), "读取本地文件并输出处理结果。", "信息技术"),
     ]
     assignment_ids = []
-    for title, due_date, description in assignments:
+    for title, due_date, description, subject in assignments:
         cursor = conn.execute(
-            "INSERT INTO assignments (title, due_date, description) VALUES (?, ?, ?)",
-            (title, due_date, description),
+            "INSERT INTO assignments (title, due_date, description, subject) VALUES (?, ?, ?, ?)",
+            (title, due_date, description, subject),
         )
         assignment_ids.append(cursor.lastrowid)
 

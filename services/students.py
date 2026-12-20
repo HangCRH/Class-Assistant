@@ -1,3 +1,4 @@
+import math
 import sqlite3
 
 from services.paging import like_pattern, page_meta
@@ -156,6 +157,8 @@ def _validate_student_fields(conn, form, check_no=True, exclude_id=None):
         weight_mult = float(weight_text)
     except (TypeError, ValueError):
         return None, "必点系数必须是数字"
+    if not math.isfinite(weight_mult):
+        return None, "必点系数必须是数字"
     if weight_mult <= 0:
         return None, "必点系数必须大于 0"
     if weight_mult > 10:
@@ -193,10 +196,14 @@ def update_student(conn, student_id, form):
     )
     if error:
         return False, error
-    conn.execute(
-        "UPDATE students SET name = ?, group_name = ?, weight_mult = ? WHERE id = ?",
-        (data["name"], data["group_name"], data["weight_mult"], student_id),
-    )
+    try:
+        conn.execute(
+            "UPDATE students SET name = ?, group_name = ?, weight_mult = ? WHERE id = ?",
+            (data["name"], data["group_name"], data["weight_mult"], student_id),
+        )
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return False, "学生资料无效"
     conn.commit()
     return True, "学生资料已保存"
 

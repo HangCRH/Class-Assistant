@@ -4,7 +4,7 @@ from services.common import today_text
 from services.paging import page_meta
 
 _ASSIGNMENT_STATS_SQL = """
-SELECT a.id, a.title, a.due_date, a.description,
+SELECT a.id, a.title, a.due_date, a.description, a.subject,
   (SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id AND st.active = 1
     WHERE s.assignment_id = a.id AND s.status = 'submitted') AS submitted,
   (SELECT COUNT(*) FROM submissions s JOIN students st ON st.id = s.student_id AND st.active = 1
@@ -27,7 +27,7 @@ def count_assignments(conn):
 
 def _assignment_wrapper():
     return (
-        "SELECT t.id, t.title, t.due_date, t.description, t.submitted, t.late, "
+        "SELECT t.id, t.title, t.due_date, t.description, t.subject, t.submitted, t.late, "
         "(? - t.submitted - t.late) AS missing FROM (" + _ASSIGNMENT_STATS_SQL + ") t"
     )
 
@@ -96,14 +96,19 @@ def get_assignment(conn, assignment_id):
     return _normalize_assignment(dict(row)) if row is not None else None
 
 
-def create_assignment(conn, title, due_date, description):
+def create_assignment(conn, title, due_date, description, subject):
     title = (title or "").strip()
     due_date = (due_date or "").strip()
     description = (description or "").strip()
+    subject = (subject or "").strip()
     if not title:
         return False, "作业名称不能为空"
     if len(title) > 100:
         return False, "作业名称不能超过 100 个字符"
+    if not subject:
+        return False, "科目不能为空"
+    if len(subject) > 50:
+        return False, "科目不能超过 50 个字符"
     if not due_date:
         return False, "截止日期不能为空"
     try:
@@ -113,8 +118,8 @@ def create_assignment(conn, title, due_date, description):
     if len(description) > 500:
         return False, "说明不能超过 500 个字符"
     conn.execute(
-        "INSERT INTO assignments (title, due_date, description) VALUES (?, ?, ?)",
-        (title, due_date, description),
+        "INSERT INTO assignments (title, due_date, description, subject) VALUES (?, ?, ?, ?)",
+        (title, due_date, description, subject),
     )
     conn.commit()
     return True, "已添加作业"
@@ -232,7 +237,7 @@ def missing_streaks(conn, threshold=2):
 
 def student_homework_summary(conn, student_id):
     assignments = conn.execute(
-        "SELECT id, title, due_date FROM assignments ORDER BY due_date DESC, id DESC"
+        "SELECT id, title, due_date, subject FROM assignments ORDER BY due_date DESC, id DESC"
     ).fetchall()
     subs = {}
     for row in conn.execute(
@@ -260,6 +265,7 @@ def student_homework_summary(conn, student_id):
         recent.append(
             {
                 "title": assignment["title"],
+                "subject": assignment["subject"],
                 "due_date": assignment["due_date"],
                 "status": status,
             }

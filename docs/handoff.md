@@ -143,3 +143,4 @@
 - `demo/index.html` 仍包含旧导航文案，仅作视觉参考，不是最终结构。
 - 额外拆分出的实现文件：`services/accounts.py`（账号与可见范围/防提权操作、学生账号关联校验）、`services/settings.py`（settings 键值与系统信息）、`services/common.py`（时间与 JSON 辅助）；页面片段模板位于 `templates/manage/_*.html`，由 `manage.js` 局部替换。
 - 学生账号已开放登录：必须关联在册学生且只能分配 `user` 角色；首页走学生个人视图，`/students/<本人 id>` 自动显示本人点名 / 作业 / 成绩区块；站点标题 `site_title` 通过 context processor 注入全部模板 `<title>`（以及登录 / 初始化 / 错误页品牌文字）。
+- 作业与成绩项增加 `subject` 字段；`db.apply_schema()` 通过 `_ensure_column()` 自动为旧数据库补列。添加作业 / 成绩项默认固定为当前账号 `accounts.subject`，分别由 `homework.subject.other` / `grades.subject.other` 允许选择其他科目；账号未设置科目且无对应权限时阻止添加。`/grades` 与 `/grades/edit` 支持 `subject` 筛选，成绩项同科目下重名校验，并改为按科目分别提示权重合计。

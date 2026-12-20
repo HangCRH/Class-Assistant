@@ -152,6 +152,15 @@ def list_linkable_students(conn, exclude_account_id=None):
     return [dict(row) for row in rows]
 
 
+def _account_integrity_message(exc, default):
+    detail = str(exc).lower()
+    if "username" in detail:
+        return "用户名已存在"
+    if "student_id" in detail:
+        return "该学生已关联其他学生账号"
+    return default
+
+
 def _validate_student_link(conn, student_id, exclude_account_id=None):
     try:
         student_id = int(student_id)
@@ -235,8 +244,9 @@ def create_account(
                 now_text(),
             ),
         )
-    except sqlite3.IntegrityError:
-        return False, "该学生已关联其他学生账号"
+    except sqlite3.IntegrityError as exc:
+        conn.rollback()
+        return False, _account_integrity_message(exc, "账号数据无效")
     conn.commit()
     return True, "账号已创建"
 
@@ -277,8 +287,9 @@ def update_profile(
             "UPDATE accounts SET display_name = ?, subject = ?, student_id = ? WHERE id = ?",
             (display_name, subject, new_student_id, target["id"]),
         )
-    except sqlite3.IntegrityError:
-        return False, "该学生已关联其他学生账号"
+    except sqlite3.IntegrityError as exc:
+        conn.rollback()
+        return False, _account_integrity_message(exc, "账号资料无效")
     conn.commit()
     return True, "资料已保存"
 

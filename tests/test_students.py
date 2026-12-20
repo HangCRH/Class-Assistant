@@ -70,6 +70,37 @@ def test_student_management_crud(admin_client):
         admin_client,
         "/manage/class/students/add",
         {
+            "student_no": "24998",
+            "name": "非数字系数",
+            "group_name": "第六组",
+            "weight_mult": "nan",
+            "s_status": "1",
+            "s_page": "1",
+        },
+        follow_redirects=True,
+    )
+    assert "必点系数必须是数字" in response.get_data(as_text=True)
+    assert "学号已存在" not in response.get_data(as_text=True)
+
+    response = post_form(
+        admin_client,
+        "/manage/class/students/1/edit",
+        {
+            "name": "许雨轩",
+            "group_name": "第一组",
+            "weight_mult": "nan",
+            "s_status": "1",
+            "s_page": "1",
+        },
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    assert "必点系数必须是数字" in response.get_data(as_text=True)
+
+    response = post_form(
+        admin_client,
+        "/manage/class/students/add",
+        {
             "student_no": "24999",
             "name": "新同学",
             "group_name": "第六组",

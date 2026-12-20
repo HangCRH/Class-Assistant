@@ -486,11 +486,11 @@ def like_pattern(text):
 | `POST /manage/class/students/<id>/edit` | 编辑学生 / 必点系数 | `student.edit` |
 | `POST /manage/class/info` | 保存班级信息 | `class.edit` |
 | `POST /manage/class/teachers/<id>/edit` | 编辑教师资料（姓名 / 科目） | `account.edit` |
-| `GET/POST /homework/add` | 添加作业 | `homework.create` |
+| `GET/POST /homework/add` | 添加作业（非本人任教学科还需 `homework.subject.other`） | `homework.create` |
 | `POST /homework/<id>/save` | 保存提交情况 | `homework.edit` |
 | `GET /homework/export.csv` | 导出未交预警 CSV | `homework.export` |
-| `GET/POST /grades/exams` | 添加成绩项 | `grades.exam.create` |
-| `GET/POST /grades/edit` | 录入 / 保存成绩 | `grades.edit` |
+| `GET/POST /grades/exams` | 添加成绩项（非本人任教学科还需 `grades.subject.other`） | `grades.exam.create` |
+| `GET/POST /grades/edit` | 录入 / 保存成绩（支持 `subject`、`exam` 筛选） | `grades.edit` |
 | `GET/POST /manage/accounts/add` | 添加账号 | `account.create` |
 | `POST /manage/accounts/<id>/reset` | 重置密码 | `account.edit` |
 | `POST /manage/accounts/<id>/toggle` | 启用 / 停用账号 | `account.edit` |
@@ -512,6 +512,8 @@ def like_pattern(text):
 | `GET /api/rollcall/history?page=` | 点名页历史分页、导出点名记录 | `rollcall.view` |
 | `GET /api/homework/warnings` | 首页预警卡片局部刷新、导出前预览 | `homework.view` |
 | `GET /api/grades/summary` | 首页平均分卡片、成绩分布局部刷新 | `grades.view` |
+
+页面筛选补充：`GET /grades` 支持 `subject`（科目名，需为现有成绩项科目之一）与 `group` 组合筛选；选择 `subject` 后总评、排名、统计与分数段均按该科目的成绩项重算。`GET /grades/edit` 支持 `subject` 与 `exam` 组合筛选。作业列表和成绩项列表返回的 `subject` 为科目标签（历史空值显示「未分科」）。
 | `GET /api/roles` | 角色管理页、账号表单角色下拉动态加载 | `role.view` |
 | `GET /api/me` | 获取当前登录账号信息（显示姓名、类型、科目、角色）与权限集合，供首页和按钮控制 | 已登录 |
 | `GET /api/settings` | 读取系统设置 | `settings.view` |

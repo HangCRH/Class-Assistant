@@ -28,12 +28,13 @@
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>作业名称</th><th>截止日期</th><th>已交</th><th>迟交</th><th>未交</th><th>操作</th></tr>
+        <tr><th>作业名称</th><th>科目</th><th>截止日期</th><th>已交</th><th>迟交</th><th>未交</th><th>操作</th></tr>
       </thead>
       <tbody>
         {% for assignment in assignments %}
         <tr>
           <td><a class="link" href="{{ url_for('homework_detail', assignment_id=assignment.id) }}">{{ assignment.title }}</a></td>
+          <td>{% if assignment.subject %}<span class="tag">{{ assignment.subject }}</span>{% else %}<span class="muted">未分科</span>{% endif %}</td>
           <td>{{ assignment.due_date }}</td>
           <td class="num-col success">{{ assignment.submitted }}</td>
           <td class="num-col warning">{{ assignment.late }}</td>

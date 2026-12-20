@@ -73,7 +73,7 @@
     <li>
       <div class="list-main">
         <div class="list-name">{{ item.title }}</div>
-        <div class="list-sub"><span>截止 {{ item.due_date }}</span></div>
+        <div class="list-sub">{% if item.subject %}<span class="tag">{{ item.subject }}</span>{% endif %}<span>截止 {{ item.due_date }}</span></div>
       </div>
       {% if item.status == "submitted" %}<span class="tag success">已交</span>
       {% elif item.status == "late" %}<span class="tag warning">迟交</span>
@@ -105,7 +105,7 @@
     <li>
       <div class="list-main">
         <div class="list-name">{{ item.exam_name }}</div>
-        <div class="list-sub"><span>权重 {{ "%g"|format(item.weight * 100) }}%</span></div>
+        <div class="list-sub">{% if item.subject %}<span class="tag">{{ item.subject }}</span>{% endif %}<span>权重 {{ "%g"|format(item.weight * 100) }}%</span></div>
       </div>
       <span class="list-value">{{ item.score_text }}</span>
     </li>

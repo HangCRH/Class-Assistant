@@ -14,7 +14,7 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
   - 查看学生名单只读信息（姓名、学号、分组）
   - 进入首页概览（各区块仍按对应权限显示）
   - 退出登录
-- 可配置权限共 25 个，按模块分组。
+- 可配置权限共 27 个，按模块分组。
 
 ### 1.1 可配置权限目录
 
@@ -27,10 +27,12 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 | 加权点名 | `rollcall.use` | 执行点名 | 点击抽取并写入点名记录，隐含 `rollcall.view` |
 | 作业统计 | `homework.view` | 查看作业 | 查看作业列表、预警名单、提交情况 |
 | 作业统计 | `homework.create` | 添加作业 | 新建作业，隐含 `homework.view` |
+| 作业统计 | `homework.subject.other` | 添加其他科目作业 | 添加作业时可选择非本人任教学科；需配合 `homework.create` 使用 |
 | 作业统计 | `homework.edit` | 录入提交状态 | 保存学生的提交状态，隐含 `homework.view` |
 | 作业统计 | `homework.export` | 导出预警 | 下载预警名单 CSV，隐含 `homework.view` |
 | 成绩分析 | `grades.view` | 查看成绩 | 查看成绩表、总评、排名、统计与分布 |
 | 成绩分析 | `grades.exam.create` | 添加成绩项 | 新建平时 / 期中 / 期末等成绩项，隐含 `grades.view` |
+| 成绩分析 | `grades.subject.other` | 添加其他科目成绩项 | 添加成绩项时可选择非本人任教学科；需配合 `grades.exam.create` 使用 |
 | 成绩分析 | `grades.edit` | 录入成绩 | 录入、修改分数，隐含 `grades.view` |
 | 班级设置 | `class.view` | 查看班级设置 | 查看班级信息、学生管理、教师管理入口 |
 | 班级设置 | `class.edit` | 修改班级信息 | 保存班级名称、学年学期等，隐含 `class.view` |
@@ -80,8 +82,8 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 ```
 student.create, student.edit, student.delete
 rollcall.view, rollcall.use
-homework.view, homework.create, homework.edit, homework.export
-grades.view, grades.exam.create, grades.edit
+homework.view, homework.create, homework.subject.other, homework.edit, homework.export
+grades.view, grades.exam.create, grades.subject.other, grades.edit
 class.view, class.edit
 ```
 
@@ -219,12 +221,12 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `/rollcall` 查看页面 | `rollcall.view` |
 | `POST /api/rollcall` 执行点名 | `rollcall.use` |
 | `/homework` `/homework/<id>` 查看 | `homework.view` |
-| `/homework/add` 添加作业 | `homework.create` |
+| `/homework/add` 添加作业 | `homework.create`；非本人任教学科还需 `homework.subject.other` |
 | 保存提交状态 | `homework.edit` |
 | 导出预警 CSV | `homework.export` |
 | `/grades` 查看 | `grades.view` |
 | `/grades/edit` 录入成绩 | `grades.edit` |
-| `/grades/exams` 成绩项设置 | `grades.exam.create` |
+| `/grades/exams` 成绩项设置 | `grades.exam.create`；非本人任教学科还需 `grades.subject.other` |
 | `/manage/class` 查看班级设置 | `class.view` |
 | 保存班级信息 | `class.edit` |
 | `/manage/accounts` 查看 | `account.view`（按第 6 节可见范围过滤） |

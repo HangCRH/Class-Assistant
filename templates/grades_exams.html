@@ -13,43 +13,55 @@
     </div>
   </div>
 
-  {% if weight_mismatch %}
-  <div class="notice warning">权重合计为 {{ "%g"|format(total_weight * 100) }}%，建议调整为 100%</div>
-  {% endif %}
+  {% for warning in weight_warnings %}
+  <div class="notice warning">科目「{{ warning.subject }}」权重合计为 {{ "%g"|format(warning.total * 100) }}%，建议调整为 100%</div>
+  {% endfor %}
 
   {% if exams %}
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>成绩项名称</th><th>权重</th></tr>
+        <tr><th>成绩项名称</th><th>科目</th><th>权重</th></tr>
       </thead>
       <tbody>
         {% for exam in exams %}
         <tr>
           <td>{{ exam.name }}</td>
+          <td><span class="tag">{{ exam.subject or "未分科" }}</span></td>
           <td>{{ "%g"|format(exam.weight) }}（{{ "%g"|format(exam.weight * 100) }}%）</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
-  <p class="muted card-note">权重合计 {{ "%g"|format(total_weight * 100) }}%</p>
+  {% if subject_weights %}
+  <p class="muted card-note">
+    {% for item in subject_weights %}科目「{{ item.subject }}」权重合计 {{ "%g"|format(item.total * 100) }}%{% if not loop.last %}；{% endif %}{% endfor %}
+  </p>
+  {% endif %}
   {% else %}
   <div class="empty">还没有成绩项，请在下方添加</div>
   {% endif %}
 
-  <form method="post" action="{{ url_for('grades_exams') }}" class="form-grid form-grid-inline">
+  {% if subject_blocked %}
+  <div class="notice warning">当前账号未设置任教学科，请联系管理员在教师资料中设置科目后再添加成绩项。</div>
+  {% endif %}
+  <form method="post" action="{{ url_for('grades_exams') }}" class="form-grid form-grid-inline form-grid-exam">
     {{ csrf_field() }}
     <div class="form-row">
       <label for="examName">名称</label>
       <input id="examName" name="name" type="text" maxlength="50" required value="{{ form.name }}" placeholder="例如 平时成绩">
     </div>
     <div class="form-row">
+      <label for="examSubject">科目</label>
+      <input id="examSubject" name="subject" type="text" maxlength="50" required value="{{ form.subject }}" {% if not subject_editable %}readonly{% endif %} placeholder="{% if subject_editable %}默认本人任教学科，可填写其他科目{% else %}本人任教学科{% endif %}">
+    </div>
+    <div class="form-row">
       <label for="examWeight">权重</label>
       <input id="examWeight" name="weight" type="number" step="0.01" min="0.01" required value="{{ form.weight }}" placeholder="例如 0.3">
     </div>
     <div class="form-actions">
-      <button type="submit" class="btn btn-primary">添加成绩项</button>
+      <button type="submit" class="btn btn-primary" {% if subject_blocked %}disabled{% endif %}>添加成绩项</button>
     </div>
   </form>
 </section>

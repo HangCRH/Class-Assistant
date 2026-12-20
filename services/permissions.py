@@ -14,11 +14,13 @@ PERMISSION_CATALOG = [
 
     {"key": "homework.view", "name": "查看作业", "group_name": "作业统计", "description": "查看作业列表、预警名单、提交情况"},
     {"key": "homework.create", "name": "添加作业", "group_name": "作业统计", "description": "新建作业，隐含 homework.view"},
+    {"key": "homework.subject.other", "name": "添加其他科目作业", "group_name": "作业统计", "description": "添加作业时可选择非本人任教学科"},
     {"key": "homework.edit", "name": "录入提交状态", "group_name": "作业统计", "description": "保存学生的提交状态，隐含 homework.view"},
     {"key": "homework.export", "name": "导出预警", "group_name": "作业统计", "description": "下载预警名单 CSV，隐含 homework.view"},
 
     {"key": "grades.view", "name": "查看成绩", "group_name": "成绩分析", "description": "查看成绩表、总评、排名、统计与分布"},
     {"key": "grades.exam.create", "name": "添加成绩项", "group_name": "成绩分析", "description": "新建平时 / 期中 / 期末等成绩项，隐含 grades.view"},
+    {"key": "grades.subject.other", "name": "添加其他科目成绩项", "group_name": "成绩分析", "description": "添加成绩项时可选择非本人任教学科"},
     {"key": "grades.edit", "name": "录入成绩", "group_name": "成绩分析", "description": "录入、修改分数，隐含 grades.view"},
 
     {"key": "class.view", "name": "查看班级设置", "group_name": "班级设置", "description": "查看班级信息、学生管理、教师管理入口"},
@@ -67,8 +69,9 @@ SYSTEM_ROLE_DEFAULTS = {
     "admin": [
         "student.create", "student.edit", "student.delete",
         "rollcall.view", "rollcall.use",
-        "homework.view", "homework.create", "homework.edit", "homework.export",
-        "grades.view", "grades.exam.create", "grades.edit",
+        "homework.view", "homework.create", "homework.subject.other",
+        "homework.edit", "homework.export",
+        "grades.view", "grades.exam.create", "grades.subject.other", "grades.edit",
         "class.view", "class.edit",
     ],
     "user": [],

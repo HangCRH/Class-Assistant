@@ -1159,6 +1159,12 @@ input[type="radio"] { accent-color: var(--accent); }
   margin-top: 16px;
 }
 
+.form-grid-exam {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  margin-top: 16px;
+}
+
 .form-row {
   display: flex;
   flex-direction: column;
@@ -1522,6 +1528,7 @@ html[data-theme="dark"] .card-details > form {
   .student-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid,
   .form-grid-inline,
+  .form-grid-exam,
   .inline-form-grid { grid-template-columns: 1fr; }
   .form-grid-inline .form-actions { justify-content: flex-start; }
   .card-details > form { right: auto; left: 0; }

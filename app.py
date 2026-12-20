@@ -98,6 +98,27 @@ def _safe_next(value, default):
     return default
 
 
+def _resolve_subject(own_subject, allow_other, posted_subject):
+    own_subject = (own_subject or "").strip()
+    if allow_other:
+        subject = (posted_subject or "").strip()
+        if not subject:
+            subject = own_subject
+        if not subject:
+            return None, "请填写科目"
+    else:
+        if not own_subject:
+            return None, "当前账号未设置任教学科，请联系管理员在教师资料中设置科目后重试"
+        subject = own_subject
+    if len(subject) > 50:
+        return None, "科目不能超过 50 个字符"
+    return subject, None
+
+
+def _exam_subject_label(subject):
+    return (subject or "").strip() or stats_service.UNKNOWN_SUBJECT
+
+
 def build_pager(meta, param_name="page"):
     base_args = dict(request.view_args or {})
     base_args.update(request.args.to_dict(flat=True))
@@ -506,21 +527,49 @@ def register_routes(app):
     @app.route("/homework/add", methods=["GET", "POST"])
     @require_perm("homework.create")
     def homework_add():
-        form = {"title": "", "due_date": "", "description": ""}
+        own_subject = (g.account["subject"] or "").strip()
+        subject_editable = can("homework.subject.other")
+        subject_blocked = not subject_editable and not own_subject
+        form = {
+            "title": "",
+            "due_date": "",
+            "description": "",
+            "subject": own_subject,
+        }
         if request.method == "POST":
+            posted_subject = (request.form.get("subject") or "").strip()
             form = {
                 "title": (request.form.get("title") or "").strip(),
                 "due_date": (request.form.get("due_date") or "").strip(),
                 "description": (request.form.get("description") or "").strip(),
+                "subject": posted_subject if subject_editable else own_subject,
             }
-            ok, message = homework_service.create_assignment(
-                db.get_db(), form["title"], form["due_date"], form["description"]
+            subject, subject_error = _resolve_subject(
+                own_subject, subject_editable, posted_subject
             )
-            if ok:
-                flash(message, "success")
-                return redirect(url_for("homework_list"))
-            flash(message, "error")
-        return render_template("homework_add.html", form=form)
+            if subject_error:
+                flash(subject_error, "error")
+            else:
+                if subject_editable and not posted_subject:
+                    form["subject"] = subject
+                ok, message = homework_service.create_assignment(
+                    db.get_db(),
+                    form["title"],
+                    form["due_date"],
+                    form["description"],
+                    subject,
+                )
+                if ok:
+                    flash(message, "success")
+                    return redirect(url_for("homework_list"))
+                flash(message, "error")
+        return render_template(
+            "homework_add.html",
+            form=form,
+            own_subject=own_subject,
+            subject_editable=subject_editable,
+            subject_blocked=subject_blocked,
+        )
 
     @app.route("/homework/export.csv")
     @require_perm("homework.export")
@@ -597,7 +646,12 @@ def register_routes(app):
     def grades_list():
         conn = db.get_db()
         group = (request.args.get("group") or "").strip()
-        records = stats_service.compute_grades(conn)
+        subject = (request.args.get("subject") or "").strip()
+        subject_counts = stats_service.get_exam_subject_counts(conn)
+        subject_names = {item["name"] for item in subject_counts["subjects"]}
+        if subject not in subject_names:
+            subject = ""
+        records = stats_service.compute_grades(conn, subject=subject or None)
         group_counts = students_service.get_group_counts(conn, status="1")
         if group:
             records = [item for item in records if item["group_name"] == group]
@@ -606,7 +660,7 @@ def register_routes(app):
         meta = paging.page_meta(len(records), page, 20)
         start = meta["offset"]
         paged = records[start:start + 20]
-        exams = stats_service.list_exams(conn)
+        exams = stats_service.list_exams(conn, subject=subject or None)
         pager = build_pager(meta)
         return render_template(
             "grades.html",
@@ -616,6 +670,8 @@ def register_routes(app):
             meta=meta,
             group=group,
             group_counts=group_counts,
+            subject=subject,
+            subject_counts=subject_counts,
             pager=pager,
         )
 
@@ -624,12 +680,35 @@ def register_routes(app):
     def grades_edit():
         conn = db.get_db()
         exams = stats_service.list_exams(conn)
-        exam_id_set = set(str(exam["id"]) for exam in exams)
+        exam_by_id = {str(exam["id"]): exam for exam in exams}
+        exam_id_set = set(exam_by_id)
+        subject_counts = stats_service.get_exam_subject_counts(conn)
+        subject_names = {item["name"] for item in subject_counts["subjects"]}
 
-        if request.method == "POST":
-            exam_filter = (request.form.get("exam") or "").strip()
+        def normalize_filters(raw_subject, raw_exam):
+            subject_filter = (raw_subject or "").strip()
+            if subject_filter not in subject_names:
+                subject_filter = ""
+            exam_filter = (raw_exam or "").strip()
             if exam_filter not in exam_id_set:
                 exam_filter = ""
+            elif subject_filter and (
+                _exam_subject_label(exam_by_id[exam_filter]["subject"])
+                != subject_filter
+            ):
+                exam_filter = ""
+            return subject_filter, exam_filter
+
+        if request.method == "POST":
+            subject_filter, exam_filter = normalize_filters(
+                request.form.get("subject"), request.form.get("exam")
+            )
+            allowed_exam_ids = {
+                exam["id"]
+                for exam in exams
+                if not subject_filter
+                or _exam_subject_label(exam["subject"]) == subject_filter
+            }
             page = paging.parse_page(request.form.get("page", 1))
             entries = []
             error = None
@@ -644,7 +723,7 @@ def register_routes(app):
                     exam_id = int(parts[2])
                 except ValueError:
                     continue
-                if str(exam_id) not in exam_id_set:
+                if exam_id not in allowed_exam_ids:
                     continue
                 raw = (request.form.get(key) or "").strip()
                 if raw == "":
@@ -678,20 +757,27 @@ def register_routes(app):
                 if entries:
                     flash("成绩已保存", "success")
             params = {}
+            if subject_filter:
+                params["subject"] = subject_filter
             if exam_filter:
                 params["exam"] = exam_filter
             if page > 1:
                 params["page"] = page
             return redirect(url_for("grades_edit", **params))
 
-        exam_filter = (request.args.get("exam") or "").strip()
-        if exam_filter not in exam_id_set:
-            exam_filter = ""
+        subject_filter, exam_filter = normalize_filters(
+            request.args.get("subject"), request.args.get("exam")
+        )
         page = paging.parse_page(request.args.get("page", 1))
         students, meta = students_service.list_active_students_paged(conn, page, 20)
         pager = build_pager(meta)
-        displayed_exams = [
+        exam_options = [
             exam for exam in exams
+            if not subject_filter
+            or _exam_subject_label(exam["subject"]) == subject_filter
+        ]
+        displayed_exams = [
+            exam for exam in exam_options
             if not exam_filter or str(exam["id"]) == exam_filter
         ]
         scores_map = {}
@@ -726,8 +812,11 @@ def register_routes(app):
         return render_template(
             "grades_edit.html",
             exams=exams,
+            exam_options=exam_options,
             displayed_exams=displayed_exams,
             exam_filter=exam_filter,
+            subject_filter=subject_filter,
+            subject_counts=subject_counts,
             rows=rows_out,
             meta=meta,
             pager=pager,
@@ -737,26 +826,53 @@ def register_routes(app):
     @require_perm("grades.exam.create")
     def grades_exams():
         conn = db.get_db()
-        form = {"name": "", "weight": ""}
+        own_subject = (g.account["subject"] or "").strip()
+        subject_editable = can("grades.subject.other")
+        subject_blocked = not subject_editable and not own_subject
+        form = {"name": "", "weight": "", "subject": own_subject}
         if request.method == "POST":
+            posted_subject = (request.form.get("subject") or "").strip()
             form = {
                 "name": (request.form.get("name") or "").strip(),
                 "weight": (request.form.get("weight") or "").strip(),
+                "subject": posted_subject if subject_editable else own_subject,
             }
-            ok, message = stats_service.create_exam(conn, form["name"], form["weight"])
-            if ok:
-                flash(message, "success")
-                return redirect(url_for("grades_exams"))
-            flash(message, "error")
+            subject, subject_error = _resolve_subject(
+                own_subject, subject_editable, posted_subject
+            )
+            if subject_error:
+                flash(subject_error, "error")
+            else:
+                if subject_editable and not posted_subject:
+                    form["subject"] = subject
+                ok, message = stats_service.create_exam(
+                    conn, form["name"], form["weight"], subject
+                )
+                if ok:
+                    flash(message, "success")
+                    return redirect(url_for("grades_exams"))
+                flash(message, "error")
         exams = stats_service.list_exams(conn)
-        total_weight = sum(float(exam["weight"]) for exam in exams)
-        weight_mismatch = bool(exams) and abs(total_weight - 1.0) > 1e-6
+        weight_groups = {}
+        for exam in exams:
+            label = _exam_subject_label(exam["subject"])
+            weight_groups[label] = weight_groups.get(label, 0.0) + float(exam["weight"])
+        subject_weights = [
+            {"subject": label, "total": total}
+            for label, total in weight_groups.items()
+        ]
+        weight_warnings = [
+            item for item in subject_weights if abs(item["total"] - 1.0) > 1e-6
+        ]
         return render_template(
             "grades_exams.html",
             exams=exams,
-            total_weight=total_weight,
-            weight_mismatch=weight_mismatch,
+            subject_weights=subject_weights,
+            weight_warnings=weight_warnings,
             form=form,
+            own_subject=own_subject,
+            subject_editable=subject_editable,
+            subject_blocked=subject_blocked,
         )
 
     # ---------- 管理中心 ----------

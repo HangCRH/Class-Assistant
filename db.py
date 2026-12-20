@@ -32,7 +32,20 @@ def init_app(app):
     app.teardown_appcontext(close_db)
 
 
+def _ensure_column(conn, table, column, definition):
+    columns = {
+        row[1]
+        for row in conn.execute("PRAGMA table_info(%s)" % table).fetchall()
+    }
+    if column not in columns:
+        conn.execute(
+            "ALTER TABLE %s ADD COLUMN %s %s" % (table, column, definition)
+        )
+
+
 def apply_schema(conn):
     with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
         conn.executescript(f.read())
+    _ensure_column(conn, "assignments", "subject", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(conn, "exams", "subject", "TEXT NOT NULL DEFAULT ''")
     conn.commit()

@@ -1,27 +1,76 @@
-def list_exams(conn):
-    rows = conn.execute(
-        "SELECT id, name, weight FROM exams ORDER BY id ASC"
-    ).fetchall()
+import math
+
+UNKNOWN_SUBJECT = "未分科"
+
+
+def _subject_label(subject):
+    subject = (subject or "").strip()
+    return subject or UNKNOWN_SUBJECT
+
+
+def list_exams(conn, subject=None):
+    sql = "SELECT id, name, weight, subject FROM exams"
+    params = []
+    if subject:
+        if subject == UNKNOWN_SUBJECT:
+            sql += " WHERE subject = ''"
+        else:
+            sql += " WHERE subject = ?"
+            params.append(subject)
+    sql += " ORDER BY id ASC"
+    rows = conn.execute(sql, params).fetchall()
     return [dict(row) for row in rows]
 
 
-def create_exam(conn, name, weight_text):
+def get_exam_subject_counts(conn):
+    exams = list_exams(conn)
+    order = []
+    counts = {}
+    for exam in exams:
+        label = _subject_label(exam.get("subject"))
+        if label not in counts:
+            counts[label] = 0
+            order.append(label)
+        counts[label] += 1
+    return {
+        "total": len(exams),
+        "subjects": [{"name": name, "count": counts[name]} for name in order],
+    }
+
+
+def get_exam_subjects(conn):
+    return [item["name"] for item in get_exam_subject_counts(conn)["subjects"]]
+
+
+def create_exam(conn, name, weight_text, subject):
     name = (name or "").strip()
+    subject = (subject or "").strip()
     if not name:
         return False, "成绩项名称不能为空"
     if len(name) > 50:
         return False, "成绩项名称不能超过 50 个字符"
-    if conn.execute("SELECT 1 FROM exams WHERE name = ?", (name,)).fetchone():
-        return False, "成绩项名称已存在"
+    if not subject:
+        return False, "科目不能为空"
+    if len(subject) > 50:
+        return False, "科目不能超过 50 个字符"
+    if conn.execute(
+        "SELECT 1 FROM exams WHERE name = ? AND subject = ?", (name, subject)
+    ).fetchone():
+        return False, "该科目下成绩项名称已存在"
     try:
         weight = float(weight_text)
     except (TypeError, ValueError):
+        return False, "权重必须是数字"
+    if not math.isfinite(weight):
         return False, "权重必须是数字"
     if weight <= 0:
         return False, "权重必须大于 0"
     if weight > 10:
         return False, "权重数值过大"
-    conn.execute("INSERT INTO exams (name, weight) VALUES (?, ?)", (name, weight))
+    conn.execute(
+        "INSERT INTO exams (name, weight, subject) VALUES (?, ?, ?)",
+        (name, weight, subject),
+    )
     conn.commit()
     return True, "成绩项已添加"
 
@@ -32,8 +81,8 @@ def _format_score(value):
     return "%g" % value
 
 
-def compute_grades(conn):
-    exams = list_exams(conn)
+def compute_grades(conn, subject=None):
+    exams = list_exams(conn, subject=subject)
     students = conn.execute(
         "SELECT id, student_no, name, group_name FROM students WHERE active = 1 "
         "ORDER BY student_no ASC, id ASC"
@@ -55,6 +104,7 @@ def compute_grades(conn):
                 {
                     "exam_id": exam["id"],
                     "exam_name": exam["name"],
+                    "subject": exam["subject"],
                     "weight": exam["weight"],
                     "score": value,
                     "score_text": _format_score(value),

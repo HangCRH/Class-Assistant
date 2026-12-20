@@ -11,7 +11,7 @@
   <div class="card-head">
     <div>
       <h2>{{ assignment.title }}</h2>
-      <p><span>截止 {{ assignment.due_date }}</span></p>
+      <p><span>截止 {{ assignment.due_date }}</span>{% if assignment.subject %}<span class="tag">{{ assignment.subject }}</span>{% endif %}</p>
     </div>
     <div class="summary-inline">
       <span class="tag success">已交 {{ counts.submitted }}</span>
