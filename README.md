@@ -101,7 +101,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-浏览器访问 <http://127.0.0.1:5000>。
+Windows 下也可以直接双击 `scripts\start.bat`。浏览器访问 <http://127.0.0.1:5000>。
 
 首次启动且数据库中没有账号时，访问任意页面都会进入 `/setup` 创建第一个超级管理员账号；创建完成后进入「管理中心 → 班级设置」填写班级信息，再添加学生、教师账号即可正常使用。**正常运行不需要执行任何演示数据脚本。**
 
@@ -163,6 +163,24 @@ gunicorn -w 2 -b 0.0.0.0:5000 wsgi:app
 python seed.py --demo               # 默认生成 demo.db
 python app.py --database demo.db    # 使用演示数据库启动
 ```
+
+Windows 下也可以直接双击 `scripts\start-demo.bat`，每次都会重新生成全新的 `demo.db` 后启动，不会修改 `data.db`。
+
+## 快捷脚本
+
+`scripts/` 下提供三个 Windows 批处理脚本：
+
+| 脚本 | 作用 |
+|---|---|
+| `scripts\start.bat` | 正常启动，使用 `data.db` |
+| `scripts\start-demo.bat` | 每次重新生成 `demo.db` 并启动演示数据 |
+| `scripts\reset-data.bat` | 删除 `data.db` 和 `demo.db`（不删除代码、`.secret_key` 与 `backups/`） |
+
+`reset-data.bat` 的防误操作流程：
+
+1. 先将存在的 `data.db` / `demo.db` 复制到 `backups\data-时间戳.db` / `backups\demo-时间戳.db`；
+2. 要求手动输入完整大写确认词 `DELETE-ALL-DATA`；
+3. 直接回车或输入错误都会取消，不会删除任何数据库文件。
 
 演示账号：
 

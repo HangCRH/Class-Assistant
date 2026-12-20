@@ -3,6 +3,10 @@ __pycache__/
 .secret_key
 *.py[cod]
 
+# 测试与检查缓存
+.pytest_cache/
+.ruff_cache/
+
 # 虚拟环境
 .venv/
 venv/
@@ -13,6 +17,9 @@ venv/
 
 # 导出的文件
 exports/
+
+# 数据删除脚本自动生成的备份
+backups/
 
 # 离线安装包（只在交付 zip 里带，不进仓库）
 wheels/
