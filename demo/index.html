@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClassMate 风格预览</title>
+<style>
+  /* ========== 浅色主题（默认） ========== */
+  :root {
+    color-scheme: light;               /* 原生滚动条等系统控件使用浅色 */
+
+    --bg: #ffffff;                     /* 页面背景（白） */
+    --sidebar-bg: #ffffff;             /* 侧边栏背景（与页面一致） */
+    --surface: #f7f7f7;                /* 卡片、统计卡片、搜索框、主题触发器的浅灰底 */
+    --surface-2: #ededed;              /* 悬停底色、进度条轨道、次级灰色 */
+    --surface-elev: #ffffff;           /* 嵌在灰色卡片里的白色小卡片、聚焦输入框、下拉面板 */
+    --option-hover: #f5f5f5;           /* 下拉选项悬停底色 */
+    --border: #ebebeb;                 /* 卡片内小边框、列表分割线 */
+    --border-strong: #dbdbdb;          /* 控件悬停时的描边色 */
+
+    --text: #171717;                   /* 主文字 */
+    --text-2: #5f5f5f;                 /* 次级文字、导航默认色、标签 */
+    --text-3: #8c8c8c;                 /* 辅助说明、时间、占位符、空状态 */
+
+    --accent: #3b9cff;                 /* 主强调色（浅蓝）：链接、选中态、主按钮、进度条 */
+    --accent-hover: #1f8bf2;           /* 主按钮悬停时的蓝色 */
+    --accent-soft: #eaf5ff;            /* 浅蓝底：导航选中项、卡片悬停 */
+    --accent-soft-2: #d8edff;          /* 更深一层的浅蓝底 */
+
+    --success: #16a36a;                /* 成功文字（如已交） */
+    --warning: #d97706;                /* 警告文字（如迟交、连续未交次数） */
+    --danger: #dc4b4b;                 /* 危险文字（如未交、错误） */
+
+    --shadow: none;                    /* 卡片不使用阴影（保留变量方便统一调整） */
+    --shadow-soft: none;               /* 同上，弱阴影位置统一置空 */
+  }
+
+  /* ========== 深色主题 ========== */
+  html[data-theme="dark"] {
+    color-scheme: dark;                /* 原生滚动条等系统控件使用深色 */
+
+    --bg: #111112;                     /* 页面背景（中性深灰，不偏蓝） */
+    --sidebar-bg: #111112;             /* 侧边栏背景 */
+    --surface: #1a1a1c;                /* 卡片浅一层的中性深灰 */
+    --surface-2: #262628;              /* 悬停底色、进度条轨道 */
+    --surface-elev: #202022;           /* 浮层、内嵌卡片、聚焦输入框 */
+    --option-hover: #2a2a2d;           /* 下拉选项悬停底色 */
+    --border: #2d2d2f;                 /* 边框、分割线 */
+    --border-strong: #3b3b3d;          /* 控件悬停描边 */
+
+    --text: #ebebec;                   /* 主文字 */
+    --text-2: #a8a8aa;                 /* 次级文字 */
+    --text-3: #7b7b7d;                 /* 辅助说明、时间、占位符 */
+
+    --accent: #62b5ff;                 /* 深色下提亮的浅蓝主色 */
+    --accent-hover: #8ac9ff;           /* 主按钮悬停 */
+    --accent-soft: rgba(98, 181, 255, .14);  /* 半透明浅蓝底：导航选中项、卡片悬停 */
+    --accent-soft-2: rgba(98, 181, 255, .24); /* 更深一层的半透明浅蓝底 */
+
+    --success: #35c98b;                /* 成功文字 */
+    --warning: #f0a43c;                /* 警告文字 */
+    --danger: #ef6b6b;                 /* 危险文字 */
+
+    --shadow: none;                    /* 卡片不使用阴影 */
+    --shadow-soft: none;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                 "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    transition: background .2s ease, color .2s ease;
+  }
+
+  button, input {
+    font: inherit;
+    color: inherit;
+  }
+
+  button { cursor: pointer; }
+
+  .icon {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+
+  /* ---------- 骨架 ---------- */
+
+  .app {
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .sidebar {
+    flex: 0 0 224px;
+    display: flex;
+    flex-direction: column;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    padding: 18px 14px 14px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
+  }
+
+  .brand {
+    padding: 4px 10px 18px;
+  }
+
+  .brand-name {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -.2px;
+    line-height: 1.25;
+  }
+
+  .brand-sub {
+    font-size: 11.5px;
+    color: var(--text-3);
+    line-height: 1.3;
+  }
+
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 auto;
+    overflow-y: auto;
+  }
+
+  .nav-label {
+    font-size: 11px;
+    color: var(--text-3);
+    padding: 14px 10px 6px;
+    letter-spacing: .04em;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    color: var(--text-2);
+    text-decoration: none;
+    font-size: 13.5px;
+    transition: background .15s ease, color .15s ease;
+  }
+
+  .nav-item:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .nav-item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .sidebar-footer {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+    margin-top: 10px;
+  }
+
+  .user-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 12px;
+    transition: background .15s ease;
+  }
+
+  .user-card:hover { background: var(--surface-2); }
+
+  .user-meta { flex: 1 1 auto; min-width: 0; }
+
+  .user-name {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .user-role {
+    font-size: 11.5px;
+    color: var(--text-3);
+    line-height: 1.3;
+  }
+
+  .logout-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 12px;
+    padding: 4px 6px;
+    border-radius: 5px;
+  }
+
+  .logout-btn:hover {
+    color: var(--accent);
+    background: var(--surface-2);
+  }
+
+  /* ---------- 主区域 ---------- */
+
+  .main {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 26px 32px 44px;
+  }
+
+  .main-inner {
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 22px;
+  }
+
+  .topbar h1 {
+    margin: 0 0 4px;
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -.4px;
+    line-height: 1.3;
+  }
+
+  .topbar p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--text-3);
+  }
+
+  .topbar-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .menu-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-2);
+    transition: background .15s ease, color .15s ease;
+  }
+
+  .menu-toggle:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .menu-overlay {
+    display: none;
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+  }
+
+  .search {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    width: 220px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--surface);
+    transition: border-color .15s ease, background .15s ease;
+  }
+
+  .search:focus-within {
+    background: var(--surface-elev);
+    border-color: var(--accent);
+  }
+
+  .search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  .search input::placeholder { color: var(--text-3); }
+
+  .theme-select {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .theme-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 96px;
+    height: 36px;
+    padding: 0 11px 0 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 1.2;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+
+  .theme-trigger:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .theme-trigger:focus-visible,
+  .theme-select.open .theme-trigger {
+    background: var(--surface-elev);
+    border-color: var(--accent);
+    color: var(--text);
+    outline: none;
+  }
+
+  .theme-chevron {
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-30%) rotate(45deg);
+    opacity: .65;
+    flex: none;
+    transition: transform .15s ease;
+  }
+
+  .theme-select.open .theme-chevron {
+    transform: translateY(25%) rotate(225deg);
+  }
+
+  .theme-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 132px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    background: var(--surface-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 10px 28px rgba(17, 24, 39, .10), 0 2px 6px rgba(17, 24, 39, .05);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    transition: opacity .14s ease, transform .14s ease, visibility .14s ease;
+    z-index: 50;
+  }
+
+  html[data-theme="dark"] .theme-menu {
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+  }
+
+  .theme-select.open .theme-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
+
+  .theme-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+    outline: none;
+    transition: background .12s ease;
+  }
+
+  .theme-option:hover,
+  .theme-option:focus-visible {
+    background: var(--option-hover);
+  }
+
+  .theme-option::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    border-left: 1.6px solid var(--text);
+    border-bottom: 1.6px solid var(--text);
+    transform: rotate(-45deg) translateY(-1px);
+    opacity: 0;
+    flex: none;
+  }
+
+  .theme-option[aria-selected="true"]::after {
+    opacity: 1;
+  }
+
+  /* ---------- 统计卡片 ---------- */
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 18px 18px 16px;
+    transition: background .2s ease, border-color .2s ease;
+  }
+
+  .stat-head {
+    color: var(--text-2);
+    font-size: 12.5px;
+    margin-bottom: 12px;
+  }
+
+  .stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -.6px;
+    line-height: 1.15;
+  }
+
+  .stat-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  /* ---------- 主体网格 ---------- */
+
+  .content-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2.15fr) minmax(268px, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: 14px;
+    padding: 20px;
+    transition: background .2s ease, border-color .2s ease;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .card-head.compact {
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .card-head h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: -.1px;
+  }
+
+  .card-head p {
+    display: flex;
+    gap: 12px;
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  .link {
+    font-size: 12.5px;
+    color: var(--accent);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .link:hover { text-decoration: underline; }
+
+  .btn {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-elev);
+    color: var(--text-2);
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+  }
+
+  .btn:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 550;
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: #fff;
+  }
+
+  .page-btn {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  .page-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .page-btn:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+  }
+
+  .btn:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+  }
+
+  /* ---------- 分组 chips ---------- */
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .chip {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+
+  .chip:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  .chip.active {
+    background: var(--surface-elev);
+    border-color: var(--border);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .chip .num {
+    font-size: 11px;
+    opacity: .72;
+  }
+
+  /* ---------- 学生卡片 ---------- */
+
+  .student-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .student-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 13px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-elev);
+    transition: border-color .15s ease, background .15s ease;
+  }
+
+  .student-card:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .student-info {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .student-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .student-meta {
+    display: flex;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .call-pill {
+    flex: none;
+    color: var(--text-3);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .student-card:hover .call-pill {
+    color: var(--text-2);
+  }
+
+  .empty {
+    grid-column: 1 / -1;
+    padding: 44px 12px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: 13px;
+  }
+
+  /* ---------- 分页 ---------- */
+
+  .roster-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 16px;
+    margin-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .muted { color: var(--text-3); font-size: 12.5px; }
+  .muted b { color: var(--text-2); font-weight: 600; }
+  .roster-summary { display: inline-flex; gap: 12px; align-items: center; }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .page-num {
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    display: grid;
+    place-items: center;
+  }
+
+  .page-num:hover { background: var(--surface-2); color: var(--text); }
+
+  .page-num.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* ---------- 右栏 ---------- */
+
+  .side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    transition: background .15s ease;
+  }
+
+  .list li:hover { background: var(--surface-2); }
+
+  .list-main { flex: 1 1 auto; min-width: 0; }
+
+  .list-name {
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.35;
+  }
+
+  .list-sub {
+    display: flex;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text-3);
+    line-height: 1.35;
+  }
+
+  .tag {
+    flex: none;
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .tag.success { color: var(--success); }
+  .tag.warning { color: var(--warning); }
+  .tag.danger  { color: var(--danger); }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+
+  /* ---------- 横条图 ---------- */
+
+  .bars {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 4px;
+  }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 52px 1fr 26px;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+
+  .bar-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: var(--accent);
+  }
+
+  .bar-num {
+    text-align: right;
+    color: var(--text-3);
+    font-size: 11.5px;
+  }
+
+  /* ---------- 响应式 ---------- */
+
+  @media (max-width: 1060px) {
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .content-grid { grid-template-columns: 1fr; }
+    .side-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 820px) {
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 224px;
+      height: 100dvh;
+      transform: translateX(-100%);
+      z-index: 70;
+    }
+    .app.menu-open .sidebar { transform: translateX(0); }
+    .menu-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, .32);
+      z-index: 60;
+    }
+    .app.menu-open .menu-overlay { display: block; }
+    .menu-toggle { display: inline-flex; }
+    .main { padding: 18px 16px 32px; }
+    .topbar { flex-direction: column; gap: 14px; }
+    .topbar-actions { width: 100%; flex-wrap: wrap; }
+    .search { flex: 1 1 140px; width: auto; min-width: 0; }
+    .theme-menu { right: auto; left: 0; }
+    .student-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .side-col { display: flex; }
+  }
+
+  @media (max-width: 520px) {
+    .stats { grid-template-columns: 1fr; }
+    .student-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 侧边栏 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name">ClassMate</div>
+      <div class="brand-sub">班级助手</div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-label">工作台</div>
+      <a class="nav-item" href="#">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11v-9.5"/></svg>
+        首页
+      </a>
+      <a class="nav-item active" href="#">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.7-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.3"/><path d="M16 14.7c2.3.2 3.9 1.4 4.5 3.8"/></svg>
+        学生名单
+      </a>
+      <a class="nav-item" href="#">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/></svg>
+        加权点名
+      </a>
+      <a class="nav-item" href="#">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+        作业统计
+      </a>
+      <a class="nav-item" href="#">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M5 19V9M10 19V5M15 19v-7M20 19V8"/></svg>
+        成绩分析
+      </a>
+
+      <div class="nav-label">管理</div>
+      <a class="nav-item" href="#">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 19c.7-3.2 3.2-4.8 7-4.8s6.3 1.6 7 4.8"/></svg>
+        账号管理
+      </a>
+      <a class="nav-item" href="#">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M4.9 7l1.7 1M17.4 16l1.7 1M4.9 17l1.7-1M17.4 8l1.7-1"/></svg>
+        系统配置
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-meta">
+          <div class="user-name">admin</div>
+          <div class="user-role">超级管理员</div>
+        </div>
+        <button class="logout-btn">退出</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="menu-overlay" id="menuOverlay"></div>
+
+  <!-- 主区域 -->
+  <main class="main">
+    <div class="main-inner">
+
+      <header class="topbar">
+        <div class="topbar-title">
+          <button class="menu-toggle" id="menuToggle" aria-label="打开菜单" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div>
+            <h1>学生名单</h1>
+            <p>所有已登录账号均可查看，姓名、学号与分组为公开信息</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <label class="search">
+            <input id="searchInput" type="search" placeholder="搜索学号或姓名">
+          </label>
+          <div class="theme-select" id="themeSelect">
+            <button type="button" class="theme-trigger" id="themeTrigger"
+                    aria-haspopup="listbox" aria-expanded="false" aria-label="界面主题">
+              <span id="themeValue">浅色</span>
+              <span class="theme-chevron" aria-hidden="true"></span>
+            </button>
+            <ul class="theme-menu" id="themeMenu" role="listbox" aria-label="界面主题">
+              <li class="theme-option" role="option" data-value="light">浅色</li>
+              <li class="theme-option" role="option" data-value="dark">深色</li>
+              <li class="theme-option" role="option" data-value="system">跟随系统</li>
+            </ul>
+          </div>
+        </div>
+      </header>
+
+      <section class="stats">
+        <div class="stat-card">
+          <div class="stat-head">在册学生</div>
+          <div class="stat-value">40</div>
+          <div class="stat-hint">分布在 5 个分组</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head">累计点名</div>
+          <div class="stat-value">14</div>
+          <div class="stat-hint">平均每人 0.35 次</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head">连续未交预警</div>
+          <div class="stat-value">3</div>
+          <div class="stat-hint">连续 2 次及以上未交</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-head">班级平均分</div>
+          <div class="stat-value">76.3</div>
+          <div class="stat-hint">及格率 91.2%</div>
+        </div>
+      </section>
+
+      <div class="content-grid">
+
+        <!-- 学生名单 -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>班级成员</h2>
+              <p><span>共 40 人</span><span>5 个分组</span></p>
+            </div>
+            <button class="btn btn-primary">添加学生</button>
+          </div>
+
+          <div class="chips" id="groupChips">
+            <button class="chip active" data-group="">全部<span class="num">40</span></button>
+            <button class="chip" data-group="第一组">第一组<span class="num">8</span></button>
+            <button class="chip" data-group="第二组">第二组<span class="num">8</span></button>
+            <button class="chip" data-group="第三组">第三组<span class="num">8</span></button>
+            <button class="chip" data-group="第四组">第四组<span class="num">8</span></button>
+            <button class="chip" data-group="第五组">第五组<span class="num">8</span></button>
+          </div>
+
+          <div class="student-grid" id="studentGrid"></div>
+
+          <div class="roster-foot">
+            <span class="muted roster-summary">
+              <span>共 <b>40</b> 人</span>
+              <span>第 <b>1</b> 页</span>
+              <span>共 <b>4</b> 页</span>
+            </span>
+            <div class="pager">
+              <button class="page-btn" disabled>上一页</button>
+              <button class="page-num active">1</button>
+              <button class="page-num">2</button>
+              <button class="page-num">3</button>
+              <button class="page-num">4</button>
+              <button class="page-btn">下一页</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 右栏 -->
+        <aside class="side-col">
+          <section class="card">
+            <div class="card-head compact">
+              <h2>最近点名</h2>
+              <a class="link">查看全部</a>
+            </div>
+            <ul class="list">
+              <li>
+                <div class="list-main">
+                  <div class="list-name">张思远</div>
+                  <div class="list-sub"><span>24001</span><span>第一组</span></div>
+                </div>
+                <span class="muted" style="font-size:11.5px;">10:02</span>
+              </li>
+              <li>
+                <div class="list-main">
+                  <div class="list-name">陈俊杰</div>
+                  <div class="list-sub"><span>24005</span><span>第二组</span></div>
+                </div>
+                <span class="muted" style="font-size:11.5px;">09:58</span>
+              </li>
+              <li>
+                <div class="list-main">
+                  <div class="list-name">吴诗涵</div>
+                  <div class="list-sub"><span>24010</span><span>第三组</span></div>
+                </div>
+                <span class="muted" style="font-size:11.5px;">09:41</span>
+              </li>
+              <li>
+                <div class="list-main">
+                  <div class="list-name">李雨桐</div>
+                  <div class="list-sub"><span>24002</span><span>第一组</span></div>
+                </div>
+                <span class="muted" style="font-size:11.5px;">昨天</span>
+              </li>
+              <li>
+                <div class="list-main">
+                  <div class="list-name">黄欣怡</div>
+                  <div class="list-sub"><span>24008</span><span>第三组</span></div>
+                </div>
+                <span class="muted" style="font-size:11.5px;">昨天</span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="card">
+            <div class="card-head compact">
+              <h2>连续未交预警</h2>
+              <a class="link">查看全部</a>
+            </div>
+            <ul class="list">
+              <li>
+                <div class="list-main">
+                  <div class="list-name">陈子涵</div>
+                  <div class="list-sub"><span>24004</span><span>第一组</span></div>
+                </div>
+                <span class="tag danger">连续 3 次</span>
+              </li>
+              <li>
+                <div class="list-main">
+                  <div class="list-name">刘梓萱</div>
+                  <div class="list-sub"><span>24006</span><span>第二组</span></div>
+                </div>
+                <span class="tag warning">连续 2 次</span>
+              </li>
+              <li>
+                <div class="list-main">
+                  <div class="list-name">周宇航</div>
+                  <div class="list-sub"><span>24009</span><span>第三组</span></div>
+                </div>
+                <span class="tag warning">连续 2 次</span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="card">
+            <div class="card-head compact">
+              <h2>成绩分布</h2>
+              <span class="muted" style="font-size:11.5px;">期末</span>
+            </div>
+            <div class="bars">
+              <div class="bar-row">
+                <span>&lt;60</span>
+                <div class="bar-track"><div class="bar-fill" style="width:33%;"></div></div>
+                <span class="bar-num">4</span>
+              </div>
+              <div class="bar-row">
+                <span>60–69</span>
+                <div class="bar-track"><div class="bar-fill" style="width:67%;"></div></div>
+                <span class="bar-num">8</span>
+              </div>
+              <div class="bar-row">
+                <span>70–79</span>
+                <div class="bar-track"><div class="bar-fill" style="width:100%;"></div></div>
+                <span class="bar-num">12</span>
+              </div>
+              <div class="bar-row">
+                <span>80–89</span>
+                <div class="bar-track"><div class="bar-fill" style="width:75%;"></div></div>
+                <span class="bar-num">9</span>
+              </div>
+              <div class="bar-row">
+                <span>90+</span>
+                <div class="bar-track"><div class="bar-fill" style="width:58%;"></div></div>
+                <span class="bar-num">7</span>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+  const STUDENTS = [
+    { name: "张思远", no: "24001", group: "第一组", calls: 3 },
+    { name: "李雨桐", no: "24002", group: "第一组", calls: 1 },
+    { name: "王嘉怡", no: "24003", group: "第一组", calls: 0 },
+    { name: "赵子涵", no: "24004", group: "第一组", calls: 2 },
+    { name: "陈俊杰", no: "24005", group: "第二组", calls: 5 },
+    { name: "刘梓萱", no: "24006", group: "第二组", calls: 0 },
+    { name: "杨浩然", no: "24007", group: "第二组", calls: 1 },
+    { name: "黄欣怡", no: "24008", group: "第三组", calls: 2 },
+    { name: "周宇航", no: "24009", group: "第三组", calls: 0 },
+    { name: "吴诗涵", no: "24010", group: "第三组", calls: 4 },
+    { name: "徐明轩", no: "24011", group: "第四组", calls: 1 },
+    { name: "孙可欣", no: "24012", group: "第四组", calls: 0 }
+  ];
+
+  const grid = document.getElementById("studentGrid");
+  const searchInput = document.getElementById("searchInput");
+  const chips = Array.from(document.querySelectorAll("#groupChips .chip"));
+  let activeGroup = "";
+
+  function render() {
+    const keyword = searchInput.value.trim().toLowerCase();
+    const list = STUDENTS.filter((s) => {
+      const matchGroup = !activeGroup || s.group === activeGroup;
+      const matchKeyword = !keyword ||
+        s.name.toLowerCase().includes(keyword) ||
+        s.no.toLowerCase().includes(keyword);
+      return matchGroup && matchKeyword;
+    });
+
+    grid.textContent = "";
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "没有找到匹配的学生";
+      grid.appendChild(empty);
+      return;
+    }
+
+    list.forEach((s) => {
+      const card = document.createElement("article");
+      card.className = "student-card";
+
+      const info = document.createElement("div");
+      info.className = "student-info";
+
+      const name = document.createElement("div");
+      name.className = "student-name";
+      name.textContent = s.name;
+
+      const meta = document.createElement("div");
+      meta.className = "student-meta";
+
+      const no = document.createElement("span");
+      no.textContent = s.no;
+
+      const group = document.createElement("span");
+      group.textContent = s.group;
+
+      meta.appendChild(no);
+      meta.appendChild(group);
+
+      info.appendChild(name);
+      info.appendChild(meta);
+
+      const pill = document.createElement("span");
+      pill.className = "call-pill";
+      pill.textContent = "被点 " + s.calls + " 次";
+
+      card.appendChild(info);
+      card.appendChild(pill);
+      grid.appendChild(card);
+    });
+  }
+
+  chips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      chips.forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      activeGroup = chip.dataset.group;
+      render();
+    });
+  });
+
+  searchInput.addEventListener("input", render);
+
+  const themeSelect = document.getElementById("themeSelect");
+  const themeTrigger = document.getElementById("themeTrigger");
+  const themeMenu = document.getElementById("themeMenu");
+  const themeValue = document.getElementById("themeValue");
+  const themeOptions = Array.from(themeMenu.querySelectorAll(".theme-option"));
+  const root = document.documentElement;
+  const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function applyTheme(mode) {
+    const resolved = mode === "system" ? (darkMedia.matches ? "dark" : "light") : mode;
+    root.setAttribute("data-theme", resolved);
+  }
+
+  function syncThemeUI() {
+    const current = themeOptions.find((o) => o.dataset.value === themeMode);
+    if (current) themeValue.textContent = current.textContent;
+    themeOptions.forEach((o) => {
+      o.setAttribute("aria-selected", o.dataset.value === themeMode ? "true" : "false");
+    });
+  }
+
+  function setThemeMenuOpen(open) {
+    themeSelect.classList.toggle("open", open);
+    themeTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      const active = themeOptions.find((o) => o.dataset.value === themeMode) || themeOptions[0];
+      active.focus();
+    }
+  }
+
+  function chooseTheme(mode) {
+    themeMode = mode;
+    applyTheme(themeMode);
+    syncThemeUI();
+    setThemeMenuOpen(false);
+    themeTrigger.focus();
+    try { localStorage.setItem("classmate-theme", themeMode); } catch (e) {}
+  }
+
+  let themeMode = "light";
+  try {
+    const saved = localStorage.getItem("classmate-theme");
+    if (saved === "light" || saved === "dark" || saved === "system") {
+      themeMode = saved;
+    }
+  } catch (e) { /* file:// 下可能不可用，忽略 */ }
+
+  applyTheme(themeMode);
+  syncThemeUI();
+
+  themeOptions.forEach((opt) => {
+    opt.tabIndex = -1;
+    opt.addEventListener("click", () => chooseTheme(opt.dataset.value));
+  });
+
+  themeTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setThemeMenuOpen(!themeSelect.classList.contains("open"));
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!themeSelect.contains(e.target)) setThemeMenuOpen(false);
+  });
+
+  themeSelect.addEventListener("keydown", (e) => {
+    const isOpen = themeSelect.classList.contains("open");
+    if (e.key === "Escape") {
+      setThemeMenuOpen(false);
+      themeTrigger.focus();
+      return;
+    }
+    if (!isOpen) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setThemeMenuOpen(true);
+      }
+      return;
+    }
+    const currentIndex = themeOptions.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      themeOptions[(currentIndex + 1) % themeOptions.length].focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      themeOptions[(currentIndex - 1 + themeOptions.length) % themeOptions.length].focus();
+    } else if (e.key === "Enter" || e.key === " ") {
+      if (currentIndex >= 0) {
+        e.preventDefault();
+        chooseTheme(themeOptions[currentIndex].dataset.value);
+      }
+    }
+  });
+
+  function onSystemThemeChange() {
+    if (themeMode === "system") applyTheme("system");
+  }
+  if (darkMedia.addEventListener) {
+    darkMedia.addEventListener("change", onSystemThemeChange);
+  } else if (darkMedia.addListener) {
+    darkMedia.addListener(onSystemThemeChange);
+  }
+
+  const appEl = document.querySelector(".app");
+  const menuToggle = document.getElementById("menuToggle");
+  const menuOverlay = document.getElementById("menuOverlay");
+
+  function setMobileMenuOpen(open) {
+    appEl.classList.toggle("menu-open", open);
+    menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    menuToggle.setAttribute("aria-label", open ? "关闭菜单" : "打开菜单");
+  }
+
+  menuToggle.addEventListener("click", () => {
+    setMobileMenuOpen(!appEl.classList.contains("menu-open"));
+  });
+
+  menuOverlay.addEventListener("click", () => setMobileMenuOpen(false));
+
+  document.querySelectorAll(".sidebar .nav-item").forEach((item) => {
+    item.addEventListener("click", () => setMobileMenuOpen(false));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && appEl.classList.contains("menu-open")) {
+      setMobileMenuOpen(false);
+      menuToggle.focus();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 820 && appEl.classList.contains("menu-open")) {
+      setMobileMenuOpen(false);
+    }
+  });
+
+  render();
+</script>
+</body>
+</html>

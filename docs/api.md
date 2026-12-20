@@ -1,0 +1,529 @@
+# API 设计
+
+ClassMate 班级助手的 JSON 接口约定。所有接口位于 `/api/` 下，仅用于页面局部刷新，不替代表单 POST 路由。
+
+## 1. 通用约定
+
+| 项 | 约定 |
+|---|---|
+| 协议 | HTTP，同源调用，不开放跨域（不配置 CORS） |
+| 数据格式 | 请求与响应均为 JSON，UTF-8 |
+| 认证方式 | Flask session Cookie（与页面登录共用同一套会话） |
+| CSRF | 写请求需在请求头携带 `X-CSRF-Token`（值取自页面 `<meta name="csrf-token">`）；缺失或错误返回 400 `BAD_REQUEST` |
+| 路径前缀 | `/api/` |
+| 写操作 | 只有 `POST /api/rollcall` 一个；其余写操作走页面表单 POST |
+| 缓存 | 响应带 `Cache-Control: no-store`，避免退出登录后浏览器缓存旧数据 |
+
+## 2. 响应格式
+
+### 成功
+
+```json
+{
+  "ok": true,
+  "data": { }
+}
+```
+
+### 失败
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "没有权限访问该接口"
+  }
+}
+```
+
+- `ok` 永远存在，前端先看 `ok`，再看 `data` 或 `error`。
+- `error.code` 给程序判断，`error.message` 给用户看（中文）。
+- HTTP 状态码必须与 `code` 对应，不能出现「返回 200 但 ok=false」。
+
+### 状态码
+
+| HTTP | code | 含义 |
+|---|---|---|
+| 200 | — | 成功 |
+| 400 | `BAD_REQUEST` | 请求参数、CSRF 校验或业务前提不满足（如名单为空） |
+| 401 | `UNAUTHORIZED` | 未登录或登录已失效 |
+| 403 | `FORBIDDEN` | 已登录但缺少接口所需权限 |
+| 404 | `NOT_FOUND` | 接口不存在 |
+| 405 | `METHOD_NOT_ALLOWED` | 请求方法不对 |
+| 500 | `INTERNAL_ERROR` | 服务器内部错误（不把堆栈返回给前端） |
+
+### 与页面路由的差别
+
+| 场景 | 页面路由（HTML） | API 路由（JSON） |
+|---|---|---|
+| 未登录 | 302 跳 `/login` | 401 + JSON |
+| 权限不足 | 403 保留布局，在右侧内容区显示提示 | 403 + JSON |
+| 校验失败 | flash 提示并重定向 | 400 + JSON |
+
+> 如果 API 未登录时也返回 302，前端 `fetch` 拿到的是登录页 HTML，`res.json()` 会直接抛异常。
+
+## 3. 认证与权限
+
+- 复用 `before_request` 统一拦截：
+  - 路径以 `/api/` 开头：未登录返回 401 JSON；`accounts` 表为空时返回 401 JSON（提示先初始化）。
+  - 其他路径：维持原来的跳转 `/setup` / `/login`。
+- 权限模型采用数据驱动的自定义角色与细粒度权限，详见 [permissions.md](./permissions.md)。
+- 接口使用统一权限装饰器 `@require_perm(key, api=True)`，缺少权限时返回 403 JSON：
+
+| 接口 | 所需权限 | 说明 |
+|---|---|---|
+| `GET /api/students` | 已登录（基线只读权限） | 学生名单公开只读 |
+| `POST /api/rollcall` | `rollcall.use` | 执行点名并写入记录 |
+| `GET /api/accounts` | `account.view` | 非超管只返回可管理范围（角色权限不超过自己）的账号，且不含超级管理员账号 |
+
+- 权限来源：每次请求从数据库按 `session["uid"]` 查询当前账号及其角色，再加载 `role_permissions` 并展开隐含权限；不信任 session 里缓存的角色或权限。
+- `super_admin` 角色代码直接拥有全部权限，不受 `role_permissions` 限制。
+- 每个接口除权限键外，仍需执行防提权与防锁死校验，例如非超管不能分配自己不具备的角色、不能操作权限比自己高的账号。
+
+## 4. 分页协议
+
+### 请求参数
+
+| 参数 | 类型 | 默认 | 规则 |
+|---|---|---|---|
+| `page` | 整数 | `1` | 非数字或 `< 1` 一律按 `1` 处理 |
+| `page_size` | 整数 | `10` | 只接受 `{10, 20, 50}`，其他值回退默认值 |
+
+**参数非法不返回 400，直接回退默认值**，保证用户手改 URL 时仍能看到正常页面。
+
+### 响应元数据
+
+```json
+{
+  "ok": true,
+  "data": {
+    "items": [],
+    "page": 1,
+    "page_size": 10,
+    "total": 40,
+    "pages": 4
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `items` | 当前页数据 |
+| `page` | **服务端修正后的实际页码** |
+| `page_size` | 实际每页条数 |
+| `total` | 满足筛选条件的总条数 |
+| `pages` | 总页数，最小为 1（无数据时为 1） |
+
+越界处理：请求页超过总页数时，返回最后一页的数据，且 `page` 返回最后一页页码，避免出现空白页。
+
+### 后端计算规则
+
+- `pages = max(1, ceil(total / page_size))`
+- `page = min(max(page, 1), pages)`
+- `offset = (page - 1) * page_size`
+- `LIMIT ? OFFSET ?` 的排序必须带唯一键兜底（如 `ORDER BY student_no ASC, id ASC`），否则翻页可能出现重复或漏行。
+- 计数查询与列表查询必须使用同一组 `WHERE` 条件和参数；计数只查主表，不 JOIN 明细表。
+
+## 5. 接口明细
+
+### 5.1 学生列表
+
+```
+GET /api/students
+```
+
+**权限**：已登录账号（学生名单为基线只读权限，不需要额外权限键）
+
+**查询参数**
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `page` | int | 页码，默认 1 |
+| `page_size` | int | 每页条数，默认 10，允许 10 / 20 / 50 |
+| `q` | string | 按学号或姓名模糊搜索，`strip()` 后最长 50 字符 |
+| `group` | string | 按分组精确匹配，空串表示全部 |
+
+**响应示例**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "items": [
+      {
+        "id": 1,
+        "student_no": "24001",
+        "name": "张三",
+        "group_name": "第一组",
+        "weight_mult": 1.0,
+        "call_times": 3
+      }
+    ],
+    "page": 1,
+    "page_size": 10,
+    "total": 40,
+    "pages": 4
+  }
+}
+```
+
+**字段说明**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | int | 学生主键 |
+| `student_no` | string | 学号 |
+| `name` | string | 姓名 |
+| `group_name` | string | 分组，可能为空串 |
+| `weight_mult` | float | 必点系数 |
+| `call_times` | int | 累计被点次数，没被点过为 0 |
+
+**当前用途**
+
+| 场景 | 用法 |
+|---|---|
+| 学生名单页搜索 | 输入关键字 `q` 按学号或姓名模糊查询，防抖后请求 |
+| 学生名单页分组筛选 | `group=第一组` 精确筛选，切换后重置到第 1 页 |
+| 学生名单页翻页 | `page` / `page_size` 控制每页 10 条 |
+| 空状态与错误处理 | 无结果返回 `items: []`，前端显示「没有找到匹配的学生」 |
+
+**可能用途**
+
+| 场景 | 说明 |
+|---|---|
+| 点名页候选池展示 | 用同一份名单数据渲染点名页候选学生 |
+| 班牌 / 大屏只读展示 | 电子班牌场景下分页轮播显示名单，不需要操作权限 |
+| 导入前查重 | 批量导入学生前按 `q` 逐个检查学号是否已存在 |
+| 导出名单 | 导出 CSV 前按 `page_size=50` 逐页拉取全部数据 |
+| 搜索联想 | 输入时用 `q` 返回匹配学生姓名 / 学号 |
+| 分组人数统计 | 按分组筛选后读取 `total` 得到各组人数 |
+| 测试与检查 | 调接口快速确认数据是否正确写入 |
+
+**注意事项**
+
+- 只返回 `active = 1` 的学生。
+- `call_times` 用 `COUNT(c.id)` 统计，不能用 `COUNT(*)`（LEFT JOIN 会把没点过的学生算成 1）。
+- `q` 搜索使用 `LIKE ? ESCAPE '\'`，并转义 `%`、`_`、`\`。
+- 每页条数受白名单限制，不能一次拉全表，导出需按页循环。
+
+---
+
+### 5.2 账号列表
+
+```
+GET /api/accounts
+```
+
+**权限**：`account.view`；非超管只返回可管理范围（目标角色有效权限是自己权限子集）的账号，不返回超级管理员账号；超级管理员返回全部账号。
+
+**查询参数**：`page`、`page_size`（规则同上，每页默认 10）；可选筛选参数 `type`（`teacher` / `student`）、`active`（`1` / `0`）、`q`（按用户名或显示姓名模糊搜索）
+
+**响应示例**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "items": [
+      {
+        "id": 2,
+        "username": "admin",
+        "display_name": "王老师",
+        "type": "teacher",
+        "role_id": 2,
+        "role_name": "管理员",
+        "role_code": "admin",
+        "active": 1,
+        "created_at": "2026-12-13 10:00:00",
+        "is_self": false
+      }
+    ],
+    "page": 1,
+    "page_size": 10,
+    "total": 3,
+    "pages": 1,
+    "counts": {
+      "all": 3,
+      "teacher": 3,
+      "student": 0,
+      "active": 3,
+      "inactive": 0
+    }
+  }
+}
+```
+
+`counts` 供账号管理页的筛选 chip 显示数量，按当前关键字和账号可见范围统计，不受 `type` / `active` 筛选影响。
+
+**字段说明**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | int | 账号主键 |
+| `username` | string | 用户名 |
+| `display_name` | string | 显示姓名，可能为空串 |
+| `type` | string | 账号类型：`teacher` / `student` |
+| `role_id` | int | 角色主键，关联 `roles.id` |
+| `role_name` | string | 角色显示名称，自定义角色同样返回此字段 |
+| `role_code` | string | 角色程序标识（`super_admin` / `admin` / `user` 或自动生成的 `custom_x`） |
+| `active` | int | 1 启用，0 停用 |
+| `created_at` | string | 创建时间 |
+| `is_self` | bool | 是否是当前登录账号 |
+
+**当前用途**
+
+| 场景 | 用法 |
+|---|---|
+| 账号管理页翻页 | `page` / `page_size` 控制每页 10 个账号 |
+| 展示角色名称 | 用 `role_name` 显示中文角色，而非 `role_code` |
+
+**可能用途**
+
+| 场景 | 说明 |
+|---|---|
+| 账号审计 | 查看所有可见账号的类型、角色、启用状态 |
+| 分配角色前预览 | 修改账号角色时展示当前账号列表 |
+| 账号统计 | 读取 `total` 得到当前可见账号总数 |
+| 导出账号清单 | 导出用户名、类型、角色、状态（不含密码哈希） |
+| 停用前确认 | 校验最后一个启用超管保护规则前检查账号列表 |
+
+**安全要求**
+
+- 显式列出返回字段，**绝对不能返回 `password_hash`**。
+- 不返回 `student_id` 等暂未使用的预留字段，除非前端需要。
+- 列表范围按第 6 节防提权规则过滤，不能把权限更高的账号暴露给非超管。
+- 非超管看到的 `total` 是可见范围的数量，不是系统账号总数。
+
+---
+
+### 5.3 加权点名
+
+```
+POST /api/rollcall
+```
+
+**权限**：`rollcall.use`（该权限隐含 `rollcall.view`；超级管理员自动拥有）
+
+**请求体**：无（空请求体即可，不需要 JSON）
+
+**处理逻辑**
+
+1. 调用加权点名算法，计算候选池、权重、概率并抽取一名学生
+2. 把抽中结果写入 `call_records`
+3. 返回本次结果
+
+**响应示例（成功）**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "chosen": {
+      "id": 12,
+      "student_no": "24012",
+      "name": "张三",
+      "called": 1,
+      "gap": 0.8,
+      "weight": 1.4,
+      "prob": 0.042
+    },
+    "pool": [
+      {
+        "id": 12,
+        "student_no": "24012",
+        "name": "张三",
+        "called": 1,
+        "gap": 0.8,
+        "weight": 1.4,
+        "prob": 0.042
+      }
+    ],
+    "average": 0.35,
+    "total_calls": 14,
+    "window": [3, 8, 15]
+  }
+}
+```
+
+**字段说明**
+
+| 字段 | 说明 |
+|---|---|
+| `chosen` | 本次抽中的学生，结构同候选池单条 |
+| `pool` | 全部候选学生（已按权重降序排列） |
+| `called` | 该生累计被点次数 |
+| `gap` | 欠点度（平均被点次数 − 该生被点次数），保留 2 位小数 |
+| `weight` | 权重，保留 3 位小数 |
+| `prob` | 抽中概率（权重 ÷ 权重总和），保留 4 位小数 |
+| `average` | 班级平均被点次数 |
+| `total_calls` | 累计点名总次数 |
+| `window` | 本次被排除的最近点过的学生 id 列表（最多 5 个） |
+| `ranking` | 附加字段：点名后的被点次数榜（前 12 名），供页面局部刷新 |
+| `history` | 附加字段：点名后的最近点名记录（15 条），供页面局部刷新 |
+
+`chosen` 与 `pool` 中的学生对象额外包含 `group_name` 字段供结果卡和候选池表格显示。
+
+**错误响应（名单为空）**
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "BAD_REQUEST",
+    "message": "名单为空，请先添加学生"
+  }
+}
+```
+
+HTTP 状态码 `400`。
+
+**当前用途**
+
+| 场景 | 用法 |
+|---|---|
+| 点名页点击「开始点名」 | 调用接口抽取一名学生并写入点名记录 |
+| 更新抽中结果卡片 | 用返回的 `chosen` 显示姓名、学号、分组 |
+| 更新候选池与权重条 | 用 `pool` 重新渲染每人的权重、概率 |
+| 刷新最近点名与次数榜 | 点名成功后重新加载局部数据或刷新页面 |
+
+**可能用途**
+
+| 场景 | 说明 |
+|---|---|
+| 课堂随机提问 | 连续点击多次抽取不同学生，记忆窗口自动避开最近点过的人 |
+| 答题 / 抽奖选人 | 通用随机抽取的变体 |
+| 分组点名 | 配合分组筛选扩展，只从某个分组抽取 |
+| 自动演示脚本 | 演示或测试时循环调用，检查权重变化是否符合预期 |
+| 统计公平性验证 | 多次调用后查看每人被点次数是否趋于均衡 |
+| 迟到 / 早退抽查 | 每次抽查写入 `call_records`，形成记录 |
+
+**注意事项**
+
+- 一次请求只写一条 `call_records` 记录。
+- 无候选时（班级人数很少，记忆窗口排除了所有人）算法会逐步缩短窗口，保证最终有人可抽；只有名单为空才返回 400。
+- 前端点击「开始点名」后应禁用按钮，直到响应返回，防止连点产生多条记录。
+- 该接口是唯一的写操作 API，依赖同源 Cookie；不提供跨站调用场景。
+
+## 6. 后端实现对应
+
+| 文件 | 职责 |
+|---|---|
+| `api.py` | 注册 `/api/students`、`/api/accounts`、`/api/rollcall`；统一 JSON 错误格式 |
+| `services/permissions.py` | 权限目录、隐含关系展开、`has_perm()`、`@require_perm(key, api=True)` |
+| `services/auth.py` | 登录、`before_request` 加载当前账号与有效权限 |
+| `services/paging.py` | `parse_page_args()`、`page_meta()`、`like_pattern()` |
+| `services/students.py` | 学生筛选与分页查询，页面路由与 API 共用 |
+| `services/rollcall.py` | 加权点名算法与历史记录 |
+| `app.py` | 调用 `api.init_app(app)`；`before_request` 区分 API 与页面路由 |
+
+### 统一辅助函数
+
+```python
+DEFAULT_PAGE_SIZE = 10
+ALLOWED_PAGE_SIZES = (10, 20, 50)
+
+def parse_page_args(args, default_size=10):
+    ...
+
+def page_meta(total, page, page_size):
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = min(max(1, page), pages)
+    return {
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+        "offset": (page - 1) * page_size,
+    }
+
+def like_pattern(text):
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+```
+
+## 7. 前端调用约定
+
+| 项 | 约定 |
+|---|---|
+| 请求 | 使用 `fetch`，同源相对路径 |
+| CSRF | POST 请求携带 `X-CSRF-Token` 请求头，值来自页面 `<meta name="csrf-token">` |
+| 参数 | `URLSearchParams` 拼接 |
+| 成功判断 | 同时检查 `res.ok` 和 `body.ok` |
+| 401 处理 | 页面跳转 `/login` |
+| 403 / 400 | 显示 `error.message` |
+| 竞态处理 | 递增请求序号，丢弃过期响应 |
+| 防抖 | 搜索输入延迟 300ms 发起请求 |
+| 渲染 | 用 `textContent` / DOM API，禁止用 `innerHTML` 拼接数据 |
+| 空状态 | `items` 为空时显示「没有找到匹配的学生」 |
+| 错误状态 | 显示「加载失败」并提供重试按钮 |
+
+## 8. 安全与健壮性清单
+
+| # | 检查项 |
+|---|---|
+| 1 | 全部 SQL 使用 `?` 占位符，不拼接用户输入 |
+| 2 | LIKE 通配符已转义，并显式写 `ESCAPE '\'` |
+| 3 | 账号接口不返回 `password_hash` |
+| 4 | API 未登录返回 401 JSON，不返回登录页 HTML |
+| 5 | 权限键在后端用 `@require_perm(...)` 校验，不依赖前端隐藏按钮；每次请求从数据库加载权限 |
+| 5.1 | 所有写请求（表单与 API）进行 CSRF 校验；API 使用 `X-CSRF-Token`，页面表单使用隐藏 `csrf_token` |
+| 6 | 响应加 `Cache-Control: no-store` |
+| 7 | 分页 `page` 越界由服务端修正并返回实际页码 |
+| 8 | 列表排序含唯一键，避免翻页重复或漏行 |
+| 9 | 500 错误不返回 Python 堆栈 |
+| 10 | 每页条数限制在白名单内，防止一次请求拉全表 |
+
+## 9. 其他接口与可能扩展
+
+### 9.1 页面表单接口（非 JSON）
+
+页面写操作主要走表单 POST（提交后重定向），在功能上同样承担接口角色：
+
+| 路由 | 用途 | 所需权限 |
+|---|---|---|
+| `POST /manage/class/students/add` | 添加学生 | `student.create` |
+| `POST /manage/class/students/<id>/delete` | 移出学生（软删除） | `student.delete` |
+| `POST /manage/class/students/<id>/edit` | 编辑学生 / 必点系数 | `student.edit` |
+| `POST /manage/class/info` | 保存班级信息 | `class.edit` |
+| `POST /manage/class/teachers/<id>/edit` | 编辑教师资料（姓名 / 科目） | `account.edit` |
+| `GET/POST /homework/add` | 添加作业 | `homework.create` |
+| `POST /homework/<id>/save` | 保存提交情况 | `homework.edit` |
+| `GET /homework/export.csv` | 导出未交预警 CSV | `homework.export` |
+| `GET/POST /grades/exams` | 添加成绩项 | `grades.exam.create` |
+| `GET/POST /grades/edit` | 录入 / 保存成绩 | `grades.edit` |
+| `GET/POST /manage/accounts/add` | 添加账号 | `account.create` |
+| `POST /manage/accounts/<id>/reset` | 重置密码 | `account.edit` |
+| `POST /manage/accounts/<id>/toggle` | 启用 / 停用账号 | `account.edit` |
+| `POST /manage/accounts/<id>/role` | 调整账号角色 | `account.assign_role` |
+| `GET/POST /manage/roles/add` | 新建自定义角色 | `role.create` |
+| `POST /manage/roles/<id>/edit` | 修改角色名称 / 说明 | `role.edit` |
+| `GET/POST /manage/roles/<id>/permissions` | 保存权限矩阵 | `role.grant` |
+| `POST /manage/roles/<id>/delete` | 删除自定义角色 | `role.delete` |
+| `GET/POST /manage/settings` | 保存系统设置 | `settings.edit` |
+
+> 页面结构、路由与权限的完整定义以 [features.md](./features.md) 为准。
+
+### 9.2 未来可扩展的 JSON 接口
+
+当前未实现，供后续迭代参考。设计新接口时沿用本文的响应格式、状态码、分页协议与 `@require_perm(key, api=True)` 权限声明：
+
+| 建议接口 | 可能用途 | 对应权限 |
+|---|---|---|
+| `GET /api/rollcall/history?page=` | 点名页历史分页、导出点名记录 | `rollcall.view` |
+| `GET /api/homework/warnings` | 首页预警卡片局部刷新、导出前预览 | `homework.view` |
+| `GET /api/grades/summary` | 首页平均分卡片、成绩分布局部刷新 | `grades.view` |
+| `GET /api/roles` | 角色管理页、账号表单角色下拉动态加载 | `role.view` |
+| `GET /api/me` | 获取当前登录账号信息（显示姓名、类型、科目、角色）与权限集合，供首页和按钮控制 | 已登录 |
+| `GET /api/settings` | 读取系统设置 | `settings.view` |
+| `GET /api/class/info` | 读取班级名称、学年学期等班级信息 | `class.view` |
+
+写操作如果走 JSON 接口，需要考虑 CSRF 防护与更明确的请求校验。
+
+### 9.3 调用方与使用方式
+
+| 调用方 | 说明 |
+|---|---|
+| 页面脚本（`static/js/*.js`） | 当前主要调用方，使用 `fetch` 同源请求，带 session Cookie |
+| 手工调试 | 浏览器开发者工具、curl、Python `urllib` 等，需登录后携带 Cookie |
+| 未来的移动端 / 小程序 | 需要独立鉴权方式，目前未设计 |
+| 自动化测试 / 演示脚本 | 登录后复用 Cookie 调用，注意 `POST /api/rollcall` 会写库 |
