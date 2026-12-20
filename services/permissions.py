@@ -67,7 +67,6 @@ IMPLICATIONS = {
 SYSTEM_ROLE_DEFAULTS = {
     "super_admin": None,
     "admin": [
-        "student.create", "student.edit", "student.delete",
         "rollcall.view", "rollcall.use",
         "homework.view", "homework.create", "homework.subject.other",
         "homework.edit", "homework.export",

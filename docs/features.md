@@ -29,7 +29,7 @@ ClassMate 的整体功能规格。本文档覆盖完整的功能结构、页面�
 ### 需要保留或注意的地方
 
 - **班级设置会与学生名单、账号管理重叠**。拆清楚职责：
-  - `班级设置`：班级信息（班级名、学年学期等）、**学生资料**（学号 / 姓名 / 分组 / 必点系数）、**教师资料**（显示姓名 / 科目 / 账号类型）；
+  - `班级设置`：班级信息（班级名、学年学期等）、**学生资料**（学号 / 姓名 / 分组 / 必点系数）、**教师资料**（用户名 / 科目 / 账号类型）；
   - `账号管理`：登录相关（用户名、密码重置、启用 / 停用、角色分配）；
   - `角色权限`：角色与权限矩阵；
   - `系统设置`：系统级基础配置与系统信息。
@@ -134,7 +134,7 @@ ClassMate 的整体功能规格。本文档覆盖完整的功能结构、页面�
 
 | 字段 | 来源 | 说明 |
 |---|---|---|
-| 显示姓名 | `accounts.display_name`（为空时回退到 `username`） | 如「王老师」「张同学」 |
+| 页面显示名称 | 学生账号取关联学生姓名 `students.name`，教师账号取 `accounts.username` | 不再单独存储显示姓名 |
 | 账号类型 | `accounts.type` | 老师 / 学生 |
 | 科目 | `accounts.subject` | 教师显示任教学科（如「信息技术」），学生可为空 |
 | 角色名称 | `roles.name` | 超级管理员 / 管理员 / 自定义角色 |
@@ -387,18 +387,18 @@ p_i = w_i / Σ w_i
 #### 教师管理
 
 - 权限：进入页面需 `class.view`；教师列表与操作复用账号权限 `account.view` + `account.create` / `account.edit` / `account.assign_role`（教师账号属于账号体系，资料字段与账号分开展示）。
-- 展示教师账号：显示姓名、科目、用户名、角色、状态。
+- 展示教师账号：用户名、科目、角色、状态。
 - 操作：
-  - 新增教师：创建教师账号（用户名、初始密码、显示姓名、科目、角色）；
-  - 编辑教师资料：显示姓名、科目；
+  - 新增教师：创建教师账号（用户名、初始密码、科目、角色）；
+  - 编辑教师资料：科目；
   - 启用 / 停用、重置密码、调整角色：复用账号管理逻辑与防提权规则。
-- 与账号管理页的关系：账号管理展示**全部账号**（教师 + 学生）；教师管理只筛选 `type = 'teacher'` 并突出「姓名 / 科目」字段。数据同源，不另建教师表。
+- 与账号管理页的关系：账号管理展示**全部账号**（教师 + 学生）；教师管理只筛选 `type = 'teacher'` 并突出「科目」。数据同源，不另建教师表。
 
 ### 8.3 账号管理 `/manage/accounts`
 
 - 权限：`account.view`；操作按 `account.create`、`account.edit`、`account.assign_role`。
 - 沿用现有设计：分组 chip（全部 / 教师 / 学生 / 启用 / 停用）+ 分页，每页 10 个。
-- 列表列：用户名、显示姓名、账号类型、角色、状态、操作（重置密码 / 启停 / 调整角色）。
+- 列表列：用户名、账号类型、角色、状态、操作（重置密码 / 启停 / 调整角色）。
 - 管理员按防提权规则只能看到、操作权限不超过自己的账号；不能操作超级管理员账号（超管除外）。
 - 添加账号表单独立子页面 `/manage/accounts/add`，需要 `account.create`；有 `account.view` 但无该权限时保留管理中心外壳，内容区显示内联 403。账号类型切换为学生时显示「关联学生」下拉并隐藏科目，角色下拉只保留「普通用户」；关联学生必须是在册且未被其他账号关联的学生。
 - 账号 / 教师详情子页面 `/manage/accounts/<id>`，见 8.7。
@@ -453,9 +453,9 @@ p_i = w_i / Σ w_i
 
 | 区块 | 内容 | 权限 |
 |---|---|---|
-| 基础信息 | 显示姓名、用户名、账号类型（教师 / 学生）、科目（教师）、关联学生（学生）、角色名称、状态（启用 / 停用）、创建时间 | `account.view` |
+| 基础信息 | 用户名、账号类型（教师 / 学生）、科目（教师）、关联学生（学生）、角色名称、状态（启用 / 停用）、创建时间 | `account.view` |
 | 角色信息 | 角色名称、权限数量；「查看角色权限」链接跳 `/manage/roles` | 链接需 `role.view` |
-| 操作 | 编辑资料（显示姓名、科目）、重置密码、启用 / 停用 | `account.edit` |
+| 操作 | 编辑资料（科目；学生可修改关联学生）、重置密码、启用 / 停用 | `account.edit` |
 | 调整角色 | 角色下拉（只列出可分配角色），受防提权规则约束 | `account.assign_role` |
 
 - 密码一栏永远不展示哈希；不存在或不可见的目标账号不泄露其存在，按无权限方式处理。
@@ -533,7 +533,7 @@ p_i = w_i / Σ w_i
 | 表 | 作用 | 主要字段 | 约束 / 说明 |
 |---|---|---|---|
 | `students` | 学生资料 | `id`、`student_no`、`name`、`group_name`、`weight_mult`、`active` | `student_no` 唯一；`weight_mult` 默认 1.0；`active = 0` 表示软删除 |
-| `accounts` | 登录账号 | `id`、`username`、`password_hash`、`type`、`role_id`、`display_name`、`subject`、`student_id`、`active`、`created_at` | `username` 唯一；`type IN ('teacher','student')`；`role_id` 引用 `roles.id`；`student_id` 引用 `students.id` 且非空时唯一；密码只存哈希 |
+| `accounts` | 登录账号 | `id`、`username`、`password_hash`、`type`、`role_id`、`subject`、`student_id`、`active`、`created_at` | `username` 唯一；`type IN ('teacher','student')`；`role_id` 引用 `roles.id`；`student_id` 引用 `students.id` 且非空时唯一；密码只存哈希 |
 | `roles` | 角色 | `id`、`code`、`name`、`description`、`is_system`、`created_at` | `code`、`name` 唯一；`is_system = 1` 为系统角色不可删除 |
 | `permissions` | 权限目录 | `key`、`name`、`group_name`、`description` | `key` 为主键，如 `grades.edit` |
 | `role_permissions` | 角色拥有的权限 | `role_id`、`permission_key` | 联合主键；外键级联删除；`super_admin` 不写入此表，代码直接放行全部权限 |
@@ -554,8 +554,7 @@ p_i = w_i / Σ w_i
 ### 10.2 对既有结构的调整
 
 ```sql
--- accounts 增加显示字段（教师 / 学生通用）
-ALTER TABLE accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT '';
+-- accounts 增加科目字段（教师）
 ALTER TABLE accounts ADD COLUMN subject TEXT NOT NULL DEFAULT '';
 
 -- assignments 增加说明字段（添加作业页的「说明（可选）」）
@@ -582,7 +581,7 @@ ALTER TABLE exams ADD COLUMN subject TEXT NOT NULL DEFAULT '';
 
 - 不新建教师表、学生表：学生是 `students`，教师是 `accounts`（`type = 'teacher'`），学生账号是 `accounts`（`type = 'student'`，`student_id` 关联 `students.id`）。
 - 首页「待办事项」由查询实时计算，不在数据库存储。
-- `display_name` 为空时页面回退显示 `username`。
+- 账号不存显示姓名：学生账号展示关联学生姓名（取不到时回退 `username`），教师账号展示 `username`。
 - 删除学生使用软删除（`active = 0`），保留点名与成绩历史；重复学号由 `student_no` 唯一约束拦截。
 - 权限初始化：`permissions` / `roles` 为空时写入一次，之后启动不覆盖已有配置；详见 [permissions.md](./permissions.md) 3.1 节。
 
@@ -629,12 +628,12 @@ API 路由无权限返回 403 JSON。
 | 问题 | 当前默认方案 | 备选 |
 |---|---|---|
 | 学生资料增删改放哪里 | 统一放管理中心 → 班级设置；`/students` 只读 | 两处都能改（不推荐，容易两套逻辑） |
-| 教师管理是否单独一套 | 与账号管理同源，增加姓名 / 科目字段，按 `type=teacher` 筛选 | 在账号管理里直接加姓名 / 科目列 |
+| 教师管理是否单独一套 | 与账号管理同源，突出科目字段，按 `type=teacher` 筛选 | 在账号管理里直接加科目列 |
 | 作业一览筛选维度 | 全部 / 进行中 / 已截止 / 有未交 | 按月份分组 |
 | 成绩统计筛选维度 | 全部 / 各分组；可选按成绩项 | 只按成绩项 |
 | 无权限提示方式 | 任何页面权限不足都保留布局，只在右侧内容区显示「你没有权限查看此页面」（HTTP 403） | 独立整页 403 错误页（会丢掉侧边栏 / 标签栏） |
 | 快捷跳转 | 按 8.6 表格在有权限时显示文字链接，无权限隐藏 | 不做快捷跳转 |
-| 账号显示姓名 | 新增 `accounts.display_name`、`subject` 字段 | 用 `username` 直接当姓名（不推荐） |
+| 账号显示 | 不存显示姓名字段；学生账号显示关联学生实际姓名，教师账号显示用户名 | 单独维护显示姓名（已移除） |
 
 ## 13. 功能验收清单
 
@@ -651,7 +650,7 @@ API 路由无权限返回 403 JSON。
 
 ### 13.2 首页
 
-- [ ] 显示账号主体信息：显示姓名 / 用户名、老师 / 学生、科目（教师）、角色名。
+- [ ] 显示账号主体信息：展示名称（学生实际姓名或用户名）、用户名、老师 / 学生、科目（教师）、角色名。
 - [ ] 待办事项按权限显示：连续未交预警、有未交学生的作业、待录入成绩。
 - [ ] 不放完整学生名单表；在册学生卡片跳转 `/students`。
 - [ ] 4 张数据卡片与最近点名按权限显示。

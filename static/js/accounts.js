@@ -54,7 +54,7 @@
       tbody.textContent = "";
       var tr = document.createElement("tr");
       var td = document.createElement("td");
-      td.colSpan = 6;
+      td.colSpan = 5;
       var box = makeEl("div", "empty");
       box.appendChild(makeEl("div", "", message));
       var retry = makeEl("button", "btn empty-retry", "重试");
@@ -111,7 +111,7 @@
       if (!items.length) {
         var tr = document.createElement("tr");
         var td = document.createElement("td");
-        td.colSpan = 6;
+        td.colSpan = 5;
         var empty = makeEl("div", "empty");
         empty.textContent =
           state.q || state.type || state.active
@@ -131,7 +131,6 @@
         userTd.appendChild(link);
         tr.appendChild(userTd);
 
-        tr.appendChild(makeEl("td", "", account.display_name || "—"));
         tr.appendChild(makeEl("td", "", account.type === "teacher" ? "老师" : "学生"));
         tr.appendChild(makeEl("td", "", account.role_name));
 

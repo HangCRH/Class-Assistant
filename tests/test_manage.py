@@ -38,11 +38,11 @@ def test_class_info_and_teacher_profile(admin_client):
     response = post_form(
         admin_client,
         "/manage/class/teachers/2/edit",
-        {"display_name": "李老师改", "subject": "物理", "next": "/manage/accounts/2"},
+        {"subject": "物理", "next": "/manage/accounts/2"},
     )
     assert response.status_code == 302
     detail = admin_client.get("/manage/accounts/2").get_data(as_text=True)
-    assert "李老师改" in detail
+    assert "物理" in detail
 
 
 def test_accounts_api_visibility_and_fields(admin_client):
@@ -52,7 +52,8 @@ def test_accounts_api_visibility_and_fields(admin_client):
     assert body["total"] == 3
     assert body["counts"]["all"] == 3
     assert all("password_hash" not in item for item in body["items"])
-    assert "display_name" in body["items"][0]
+    assert all("display_name" not in item for item in body["items"])
+    assert "username" in body["items"][0]
 
     response = admin_client.get("/api/accounts?type=teacher")
     assert response.get_json()["data"]["total"] == 3
@@ -75,7 +76,6 @@ def test_account_crud_and_detail(admin_client):
         {
             "username": "newteacher",
             "password": "pass123",
-            "display_name": "新老师",
             "subject": "物理",
             "type": "teacher",
             "role_id": "2",
@@ -154,6 +154,24 @@ def test_roles_permissions_and_defaults(admin_client, app):
 
     response = post_form(admin_client, "/manage/roles/reset-defaults")
     assert response.status_code == 302
+    with app.app_context():
+        import db
+
+        conn = db.get_db()
+        admin_role_id = conn.execute(
+            "SELECT id FROM roles WHERE code = 'admin'"
+        ).fetchone()["id"]
+        admin_perms = {
+            row["permission_key"]
+            for row in conn.execute(
+                "SELECT permission_key FROM role_permissions WHERE role_id = ?",
+                (admin_role_id,),
+            ).fetchall()
+        }
+    assert admin_perms.isdisjoint(
+        {"student.create", "student.edit", "student.delete"}
+    )
+    assert {"homework.subject.other", "grades.subject.other"} <= admin_perms
 
 
 def test_settings_and_system_info(admin_client):
@@ -279,13 +297,14 @@ def test_student_account_link_and_login_view(admin_client, app):
 
         conn = db.get_db()
         account = conn.execute(
-            "SELECT a.id, a.display_name, a.student_id, s.name "
+            "SELECT a.id, a.student_id, s.name "
             "FROM accounts a JOIN students s ON s.id = a.student_id "
             "WHERE a.username = 'stu001'"
         ).fetchone()
         assert account["student_id"] == 1
-        assert account["display_name"] == account["name"]
         account_id = account["id"]
+        loaded = accounts_service.load_account(conn, account_id)
+        assert loaded["shown_name"] == account["name"]
 
     detail = admin_client.get("/manage/accounts/%d" % account_id).get_data(
         as_text=True
@@ -296,12 +315,20 @@ def test_student_account_link_and_login_view(admin_client, app):
         admin_client,
         "/manage/class/teachers/%d/edit" % account_id,
         {
-            "display_name": "学生一号",
             "student_id": "2",
             "next": "/manage/accounts/%d" % account_id,
         },
     )
     assert response.status_code == 302
+    with app.app_context():
+        import db
+
+        conn = db.get_db()
+        student_name = conn.execute(
+            "SELECT name FROM students WHERE id = 2"
+        ).fetchone()["name"]
+        loaded = accounts_service.load_account(conn, account_id)
+        assert loaded["shown_name"] == student_name
 
     student_client = app.test_client()
     login(student_client, "stu001", "pass123")
@@ -356,8 +383,8 @@ def test_anti_escalation_and_last_super_admin(admin_client, app):
 
         conn.execute(
             "INSERT INTO accounts "
-            "(username, password_hash, type, role_id, display_name, subject, active, created_at) "
-            "VALUES (?, ?, 'teacher', ?, '权限管理员', '', 1, '2026-01-01 00:00:00')",
+            "(username, password_hash, type, role_id, subject, active, created_at) "
+            "VALUES (?, ?, 'teacher', ?, '', 1, '2026-01-01 00:00:00')",
             ("manager", generate_password_hash("manager123"), manager_role_id),
         )
         conn.commit()

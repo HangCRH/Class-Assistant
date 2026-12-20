@@ -62,7 +62,7 @@
     <div class="sidebar-footer">
       <div class="user-card">
         <div class="user-meta">
-          <div class="user-name">{{ current_account.display_name or current_account.username }}</div>
+          <div class="user-name">{{ current_account.shown_name }}</div>
           <div class="user-role">{{ current_role.name if current_role else "" }}</div>
         </div>
         <form method="post" action="{{ url_for('logout') }}">

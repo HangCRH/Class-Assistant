@@ -136,7 +136,7 @@
 以下内容讨论时没有最终拍板，实现时按下列方式确定：
 
 - 服务端分页查询参数：作业一览 `filter=all|in_progress|closed|missing`；作业明细 `status=submitted|late|missing`；成绩统计 `group`；成绩录入 `exam`；班级设置学生 `s_group`、`s_status`、`s_page`，教师 `t_filter`、`t_page`；角色 `filter`、`page`；其余列表使用 `page`。
-- `/api/accounts` 增加可选筛选参数 `type`、`active`、`q`，响应返回 `display_name`、`is_self` 与 `counts` 供 chip 显示数量（已同步到 `api.md` 5.2）。
+- `/api/accounts` 增加可选筛选参数 `type`、`active`、`q`（按用户名搜索），响应返回 `is_self` 与 `counts` 供 chip 显示数量（已同步到 `api.md` 5.2）；账号不再存储显示姓名，学生账号展示关联学生姓名，教师账号展示用户名。
 - 导出 CSV：列顺序为学号、姓名、分组、连续未交次数；文件名 `homework-warnings.csv`，带 UTF-8 BOM。
 - 权限页「恢复默认」按钮放在角色权限页头部，仅超级管理员且有 `role.grant` 权限时显示。
 - `seed.py`：随机种子固定为 `20261220`；40 名学生、5 个分组、3 个成绩项、5 次作业、80 条点名记录；演示账号 `admin / admin123`（超级管理员）、`teacher / teacher123`（管理员）、`visitor / visitor123`（普通用户）。

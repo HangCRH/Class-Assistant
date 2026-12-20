@@ -239,7 +239,7 @@ def register_routes(app):
         conn = db.get_db()
         account = g.account
         role = g.role
-        display_name = account["display_name"] or account["username"]
+        shown_name = account["shown_name"]
         type_label = "老师" if account["type"] == "teacher" else "学生"
         class_settings = settings_service.get_all_settings(conn)
 
@@ -250,7 +250,7 @@ def register_routes(app):
             if student is None:
                 return render_template(
                     "dashboard.html",
-                    display_name=display_name,
+                    shown_name=shown_name,
                     type_label=type_label,
                     subject="",
                     role_name=role["name"] if role else "",
@@ -334,7 +334,7 @@ def register_routes(app):
             ]
             return render_template(
                 "dashboard.html",
-                display_name=display_name,
+                shown_name=shown_name,
                 type_label=type_label,
                 subject="",
                 role_name=role["name"] if role else "",
@@ -436,7 +436,7 @@ def register_routes(app):
         )
         return render_template(
             "dashboard.html",
-            display_name=display_name,
+            shown_name=shown_name,
             type_label=type_label,
             subject=account["subject"],
             role_name=role["name"] if role else "",
@@ -1010,7 +1010,6 @@ def register_routes(app):
             conn,
             g.actor,
             target,
-            request.form.get("display_name", ""),
             request.form.get("subject", ""),
             student_id=request.form.get("student_id"),
             update_student_link=target["type"] == "student",
@@ -1039,7 +1038,6 @@ def register_routes(app):
         conn = db.get_db()
         form = {
             "username": "",
-            "display_name": "",
             "subject": "",
             "type": request.args.get("type") or "teacher",
             "role_id": "",
@@ -1050,7 +1048,6 @@ def register_routes(app):
         if request.method == "POST":
             form = {
                 "username": (request.form.get("username") or "").strip(),
-                "display_name": (request.form.get("display_name") or "").strip(),
                 "subject": (request.form.get("subject") or "").strip(),
                 "type": request.form.get("type") or "teacher",
                 "role_id": (request.form.get("role_id") or "").strip(),
@@ -1065,7 +1062,6 @@ def register_routes(app):
                 request.form.get("password") or "",
                 form["type"],
                 request.form.get("role_id") or "",
-                form["display_name"],
                 form["subject"],
                 student_id=form["student_id"],
             )

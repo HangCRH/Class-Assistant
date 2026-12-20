@@ -9,8 +9,12 @@ from services.roles import effective_role_perms, get_role
 
 def load_account(conn, account_id):
     return conn.execute(
-        "SELECT a.*, r.code AS role_code, r.name AS role_name, r.is_system AS role_is_system "
-        "FROM accounts a JOIN roles r ON r.id = a.role_id WHERE a.id = ?",
+        "SELECT a.id, a.username, a.password_hash, a.type, a.role_id, a.subject, "
+        "a.student_id, a.active, a.created_at, "
+        "r.code AS role_code, r.name AS role_name, r.is_system AS role_is_system, "
+        "COALESCE(CASE WHEN a.type = 'student' THEN s.name END, a.username) AS shown_name "
+        "FROM accounts a JOIN roles r ON r.id = a.role_id "
+        "LEFT JOIN students s ON s.id = a.student_id WHERE a.id = ?",
         (account_id,),
     ).fetchone()
 
@@ -83,7 +87,7 @@ def assignable_roles(conn, actor, account_type="teacher"):
 def list_visible_accounts(conn, actor, filters=None):
     filters = filters or {}
     rows = conn.execute(
-        "SELECT a.id, a.username, a.type, a.role_id, a.display_name, a.subject, "
+        "SELECT a.id, a.username, a.type, a.role_id, a.subject, a.student_id, "
         "a.active, a.created_at, r.code AS role_code, r.name AS role_name, "
         "r.is_system AS role_is_system "
         "FROM accounts a JOIN roles r ON r.id = a.role_id ORDER BY a.id ASC"
@@ -112,10 +116,8 @@ def list_visible_accounts(conn, actor, filters=None):
             continue
         if active_filter in ("0", "1") and str(row["active"]) != active_filter:
             continue
-        if keyword:
-            haystack = (row["username"] + " " + (row["display_name"] or "")).lower()
-            if keyword not in haystack:
-                continue
+        if keyword and keyword not in row["username"].lower():
+            continue
         item = dict(row)
         item["is_self"] = row["id"] == actor["id"]
         result.append(item)
@@ -188,12 +190,10 @@ def create_account(
     password,
     account_type,
     role_id,
-    display_name,
     subject,
     student_id=None,
 ):
     username = (username or "").strip()
-    display_name = (display_name or "").strip()
     subject = (subject or "").strip()
     if len(username) < 2 or len(username) > 20:
         return False, "用户名长度需为 2 到 20 个字符"
@@ -201,8 +201,6 @@ def create_account(
         return False, "密码至少 6 位"
     if account_type not in ("teacher", "student"):
         return False, "账号类型无效"
-    if len(display_name) > 50:
-        return False, "显示姓名不能超过 50 个字符"
     if len(subject) > 50:
         return False, "科目不能超过 50 个字符"
     if conn.execute(
@@ -225,20 +223,17 @@ def create_account(
             return False, error
         linked_student_id = student["id"]
         subject = ""
-        if not display_name:
-            display_name = student["name"]
 
     try:
         conn.execute(
             "INSERT INTO accounts "
-            "(username, password_hash, type, role_id, display_name, subject, student_id, active, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
+            "(username, password_hash, type, role_id, subject, student_id, active, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
             (
                 username,
                 generate_password_hash(password),
                 account_type,
                 role_id,
-                display_name,
                 subject,
                 linked_student_id,
                 now_text(),
@@ -255,17 +250,13 @@ def update_profile(
     conn,
     actor,
     target,
-    display_name,
     subject,
     student_id=None,
     update_student_link=False,
 ):
     if not can_manage_account(conn, actor, target):
         return False, "不能修改该账号"
-    display_name = (display_name or "").strip()
     subject = (subject or "").strip()
-    if len(display_name) > 50:
-        return False, "显示姓名不能超过 50 个字符"
     if len(subject) > 50:
         return False, "科目不能超过 50 个字符"
     new_student_id = target["student_id"]
@@ -278,14 +269,12 @@ def update_profile(
             if error:
                 return False, error
             new_student_id = student["id"]
-            if not display_name:
-                display_name = student["name"]
     else:
         new_student_id = None
     try:
         conn.execute(
-            "UPDATE accounts SET display_name = ?, subject = ?, student_id = ? WHERE id = ?",
-            (display_name, subject, new_student_id, target["id"]),
+            "UPDATE accounts SET subject = ?, student_id = ? WHERE id = ?",
+            (subject, new_student_id, target["id"]),
         )
     except sqlite3.IntegrityError as exc:
         conn.rollback()
@@ -371,8 +360,8 @@ def create_first_admin(conn, username, password, confirm):
     if role is None:
         return None, "系统角色未初始化，请重新启动应用"
     cursor = conn.execute(
-        "INSERT INTO accounts (username, password_hash, type, role_id, display_name, subject, active, created_at) "
-        "VALUES (?, ?, 'teacher', ?, '', '', 1, ?)",
+        "INSERT INTO accounts (username, password_hash, type, role_id, subject, active, created_at) "
+        "VALUES (?, ?, 'teacher', ?, '', 1, ?)",
         (username, generate_password_hash(password), role["id"], now_text()),
     )
     conn.commit()

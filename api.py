@@ -65,7 +65,6 @@ def api_accounts():
             {
                 "id": item["id"],
                 "username": item["username"],
-                "display_name": item["display_name"],
                 "type": item["type"],
                 "role_id": item["role_id"],
                 "role_name": item["role_name"],

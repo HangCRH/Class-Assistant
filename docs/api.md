@@ -217,7 +217,7 @@ GET /api/accounts
 
 **权限**：`account.view`；非超管只返回可管理范围（目标角色有效权限是自己权限子集）的账号，不返回超级管理员账号；超级管理员返回全部账号。
 
-**查询参数**：`page`、`page_size`（规则同上，每页默认 10）；可选筛选参数 `type`（`teacher` / `student`）、`active`（`1` / `0`）、`q`（按用户名或显示姓名模糊搜索）
+**查询参数**：`page`、`page_size`（规则同上，每页默认 10）；可选筛选参数 `type`（`teacher` / `student`）、`active`（`1` / `0`）、`q`（按用户名模糊搜索）
 
 **响应示例**
 
@@ -229,7 +229,6 @@ GET /api/accounts
       {
         "id": 2,
         "username": "admin",
-        "display_name": "王老师",
         "type": "teacher",
         "role_id": 2,
         "role_name": "管理员",
@@ -261,8 +260,7 @@ GET /api/accounts
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | int | 账号主键 |
-| `username` | string | 用户名 |
-| `display_name` | string | 显示姓名，可能为空串 |
+| `username` | string | 用户名（账号名） |
 | `type` | string | 账号类型：`teacher` / `student` |
 | `role_id` | int | 角色主键，关联 `roles.id` |
 | `role_name` | string | 角色显示名称，自定义角色同样返回此字段 |
@@ -515,7 +513,7 @@ def like_pattern(text):
 
 页面筛选补充：`GET /grades` 支持 `subject`（科目名，需为现有成绩项科目之一）与 `group` 组合筛选；选择 `subject` 后总评、排名、统计与分数段均按该科目的成绩项重算。`GET /grades/edit` 支持 `subject` 与 `exam` 组合筛选。作业列表和成绩项列表返回的 `subject` 为科目标签（历史空值显示「未分科」）。
 | `GET /api/roles` | 角色管理页、账号表单角色下拉动态加载 | `role.view` |
-| `GET /api/me` | 获取当前登录账号信息（显示姓名、类型、科目、角色）与权限集合，供首页和按钮控制 | 已登录 |
+| `GET /api/me` | 获取当前登录账号信息（展示名称、类型、科目、角色）与权限集合，供首页和按钮控制 | 已登录 |
 | `GET /api/settings` | 读取系统设置 | `settings.view` |
 | `GET /api/class/info` | 读取班级名称、学年学期等班级信息 | `class.view` |
 

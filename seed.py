@@ -89,20 +89,19 @@ def seed_demo(conn):
         for row in conn.execute("SELECT id, code FROM roles").fetchall()
     }
     demo_accounts = [
-        ("admin", "admin123", "teacher", "super_admin", "王老师", "信息技术"),
-        ("teacher", "teacher123", "teacher", "admin", "李老师", "数学"),
-        ("visitor", "visitor123", "teacher", "user", "访客", ""),
+        ("admin", "admin123", "teacher", "super_admin", "信息技术"),
+        ("teacher", "teacher123", "teacher", "admin", "数学"),
+        ("visitor", "visitor123", "teacher", "user", ""),
     ]
-    for username, password, account_type, role_code, display_name, subject in demo_accounts:
+    for username, password, account_type, role_code, subject in demo_accounts:
         conn.execute(
-            "INSERT INTO accounts (username, password_hash, type, role_id, display_name, subject, active, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+            "INSERT INTO accounts (username, password_hash, type, role_id, subject, active, created_at) "
+            "VALUES (?, ?, ?, ?, ?, 1, ?)",
             (
                 username,
                 generate_password_hash(password),
                 account_type,
                 roles[role_code],
-                display_name,
                 subject,
                 now_text(),
             ),

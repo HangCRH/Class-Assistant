@@ -95,13 +95,12 @@ def create_teacher_with_perms(app, username, subject, perms, password="pass123")
             )
         conn.execute(
             "INSERT INTO accounts "
-            "(username, password_hash, type, role_id, display_name, subject, active, created_at) "
-            "VALUES (?, ?, 'teacher', ?, ?, ?, 1, '2026-01-01 00:00:00')",
+            "(username, password_hash, type, role_id, subject, active, created_at) "
+            "VALUES (?, ?, 'teacher', ?, ?, 1, '2026-01-01 00:00:00')",
             (
                 username,
                 generate_password_hash(password),
                 role_id,
-                username,
                 subject,
             ),
         )

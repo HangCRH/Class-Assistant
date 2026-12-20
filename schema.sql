@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS accounts (
     password_hash TEXT    NOT NULL,
     type          TEXT    NOT NULL CHECK (type IN ('teacher', 'student')),
     role_id       INTEGER NOT NULL REFERENCES roles(id),
-    display_name  TEXT    NOT NULL DEFAULT '',
     subject       TEXT    NOT NULL DEFAULT '',
     student_id    INTEGER REFERENCES students(id) ON DELETE CASCADE,
     active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),

@@ -77,17 +77,16 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 | `admin` | 管理员 | 否 | 仅超级管理员可改 | 业务权限（见下） |
 | `user` | 普通用户 | 否 | 仅超级管理员可改 | 无（仅基线权限） |
 
-`admin` 默认权限：
+`admin` 默认权限（共 13 项）：
 
 ```
-student.create, student.edit, student.delete
 rollcall.view, rollcall.use
 homework.view, homework.create, homework.subject.other, homework.edit, homework.export
 grades.view, grades.exam.create, grades.subject.other, grades.edit
 class.view, class.edit
 ```
 
-不包含账号、角色、系统配置相关权限。
+不包含学生管理（`student.create` / `student.edit` / `student.delete`，默认仅超级管理员拥有，可按需授予）、账号、角色、系统配置相关权限。
 
 `super_admin` 不依赖 `role_permissions` 表，始终拥有全部权限：
 
@@ -145,7 +144,6 @@ CREATE TABLE IF NOT EXISTS accounts (
     password_hash TEXT    NOT NULL,
     type          TEXT    NOT NULL CHECK (type IN ('teacher', 'student')),
     role_id       INTEGER NOT NULL REFERENCES roles(id),
-    display_name  TEXT    NOT NULL DEFAULT '',   -- 显示姓名，首页 / 教师管理使用
     subject       TEXT    NOT NULL DEFAULT '',   -- 任教学科（教师）
     student_id    INTEGER REFERENCES students(id) ON DELETE CASCADE,
     active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
@@ -158,7 +156,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_student_id ON accounts(student_id
 
 - 原来的 `accounts.role` 文本列去掉，统一用 `role_id`。
 - `type` 与角色分开存储，不混在一起。
-- `display_name` 为空时页面回退显示 `username`（学生账号创建时默认取关联学生姓名）；`subject` 仅教师使用；`student_id` 仅学生账号使用，非空时部分唯一索引保证一名学生最多关联一个账号。
+- 账号不再存独立的显示姓名字段：界面展示时，学生账号取关联学生的 `students.name`（未关联或学生不存在时回退 `username`），教师账号显示 `username`；`subject` 仅教师使用；`student_id` 仅学生账号使用，非空时部分唯一索引保证一名学生最多关联一个账号。
 - `super_admin` 角色可以在 `roles` 表存在，但它的权限不写进 `role_permissions`，由代码直接放行。
 
 ### 3.1 初始化规则

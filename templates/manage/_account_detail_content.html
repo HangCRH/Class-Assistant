@@ -6,7 +6,7 @@
       {% else %}
       <a class="link" href="{{ url_for('manage_accounts') }}">← 返回账号管理</a>
       {% endif %}
-      <h2>{{ target.display_name or target.username }}</h2>
+      <h2>{{ target.shown_name }}</h2>
       <p>
         <span>{{ "老师" if target.type == "teacher" else "学生" }}</span>
         {% if target.subject %}<span>{{ target.subject }}</span>{% endif %}
@@ -16,7 +16,6 @@
     </div>
   </div>
   <div class="info-grid">
-    <div class="info-item"><span class="info-label">显示姓名</span><span class="info-value">{{ target.display_name or target.username }}</span></div>
     <div class="info-item"><span class="info-label">用户名</span><span class="info-value">{{ target.username }}</span></div>
     <div class="info-item"><span class="info-label">账号类型</span><span class="info-value">{{ "老师" if target.type == "teacher" else "学生" }}</span></div>
     {% if target.type == "teacher" %}
@@ -69,10 +68,6 @@
       {{ csrf_field() }}
       <h3>编辑资料</h3>
       <input type="hidden" name="next" value="{{ url_for('manage_account_detail', account_id=target.id) }}{% if back == 'teachers' %}?from=teachers{% endif %}">
-      <div class="form-row">
-        <label for="display_name">显示姓名</label>
-        <input id="display_name" name="display_name" type="text" maxlength="50" value="{{ target.display_name }}">
-      </div>
       {% if target.type == "teacher" %}
       <div class="form-row">
         <label for="subject">科目</label>
