@@ -1,0 +1,24 @@
+<section class="card">
+  <div class="card-head">
+    <div>
+      <a class="link" href="{{ url_for('manage_roles') }}">← 返回角色权限</a>
+      <h2>新建角色</h2>
+      <p><span>创建后默认不拥有任何权限，可再进入权限矩阵配置</span></p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('manage_role_add') }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="name">角色名称</label>
+      <input id="name" name="name" type="text" maxlength="30" required value="{{ form.name }}">
+    </div>
+    <div class="form-row form-row-wide">
+      <label for="description">说明</label>
+      <textarea id="description" name="description" maxlength="200" rows="3">{{ form.description }}</textarea>
+    </div>
+    <div class="form-actions form-row-wide">
+      <a class="btn" href="{{ url_for('manage_roles') }}">取消</a>
+      <button type="submit" class="btn btn-primary">创建角色</button>
+    </div>
+  </form>
+</section>

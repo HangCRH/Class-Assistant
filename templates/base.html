@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}ClassMate 班级助手{% endblock %}</title>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-name">ClassMate</div>
+      <div class="brand-sub">班级助手</div>
+    </div>
+
+    <nav class="nav">
+      <div class="nav-label">工作台</div>
+      <a class="nav-item {% if request.path == '/' %}active{% endif %}" href="{{ url_for('dashboard') }}">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11v-9.5"/></svg>
+        首页
+      </a>
+      <a class="nav-item {% if request.path.startswith('/students') %}active{% endif %}" href="{{ url_for('students_list') }}">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.7-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.3"/><path d="M16 14.7c2.3.2 3.9 1.4 4.5 3.8"/></svg>
+        学生名单
+      </a>
+      {% if can("rollcall.view") %}
+      <a class="nav-item {% if request.path.startswith('/rollcall') %}active{% endif %}" href="{{ url_for('rollcall_page') }}">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/></svg>
+        加权点名
+      </a>
+      {% endif %}
+      {% if can("homework.view") %}
+      <a class="nav-item {% if request.path.startswith('/homework') %}active{% endif %}" href="{{ url_for('homework_list') }}">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+        作业统计
+      </a>
+      {% endif %}
+      {% if can("grades.view") %}
+      <a class="nav-item {% if request.path.startswith('/grades') %}active{% endif %}" href="{{ url_for('grades_list') }}">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M5 19V9M10 19V5M15 19v-7M20 19V8"/></svg>
+        成绩分析
+      </a>
+      {% endif %}
+      {% if can("class.view") or can("account.view") or can("role.view") or can("settings.view") %}
+      <div class="nav-label">管理</div>
+      <a class="nav-item {% if request.path.startswith('/manage') %}active{% endif %}" href="{{ url_for('manage_index') }}">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M4.9 7l1.7 1M17.4 16l1.7 1M4.9 17l1.7-1M17.4 8l1.7-1"/></svg>
+        管理中心
+      </a>
+      {% endif %}
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-meta">
+          <div class="user-name">{{ current_account.display_name or current_account.username }}</div>
+          <div class="user-role">{{ current_role.name if current_role else "" }}</div>
+        </div>
+        <form method="post" action="{{ url_for('logout') }}">
+          {{ csrf_field() }}
+          <button type="submit" class="logout-btn">退出</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <div class="menu-overlay" id="menuOverlay"></div>
+
+  <main class="main">
+    <div class="main-inner">
+      <header class="topbar">
+        <div class="topbar-title">
+          <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开菜单" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div>
+            <h1>{% block page_title %}{% endblock %}</h1>
+            {% block page_desc %}{% endblock %}
+          </div>
+        </div>
+        <div class="topbar-actions">
+          {% block topbar_actions %}{% endblock %}
+          {% include "_theme_select.html" %}
+        </div>
+      </header>
+
+      {% include "_flash.html" %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+<script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+<script src="{{ url_for('static', filename='js/layout.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

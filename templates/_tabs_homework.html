@@ -1,0 +1,6 @@
+<nav class="tabs" aria-label="作业统计标签">
+  <a class="tab {% if request.endpoint == 'homework_list' %}active{% endif %}" href="{{ url_for('homework_list') }}">作业一览</a>
+  {% if can("homework.create") %}
+  <a class="tab {% if request.endpoint == 'homework_add' %}active{% endif %}" href="{{ url_for('homework_add') }}">添加作业</a>
+  {% endif %}
+</nav>

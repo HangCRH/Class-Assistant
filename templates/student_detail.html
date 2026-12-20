@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}{{ student.name }} 学生详情 ClassMate 班级助手{% endblock %}
+{% block page_title %}{{ student.name }}{% endblock %}
+{% block page_desc %}<p><span>{{ student.student_no }}</span> <span>{{ student.group_name }}</span></p>{% endblock %}
+{% block topbar_actions %}
+<a class="btn" href="{{ url_for('students_list') }}">返回学生名单</a>
+{% if can("student.edit") or can("student.create") %}
+<a class="btn btn-primary" href="{{ url_for('manage_class') }}#students">编辑资料</a>
+{% endif %}
+{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>基础信息</h2>
+      <p><span>状态 在册</span></p>
+    </div>
+  </div>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">姓名</span><span class="info-value">{{ student.name }}</span></div>
+    <div class="info-item"><span class="info-label">学号</span><span class="info-value">{{ student.student_no }}</span></div>
+    <div class="info-item"><span class="info-label">分组</span><span class="info-value">{{ student.group_name or "—" }}</span></div>
+    <div class="info-item"><span class="info-label">状态</span><span class="info-value">在册</span></div>
+    {% if can("student.edit") %}
+    <div class="info-item"><span class="info-label">必点系数</span><span class="info-value">{{ "%g"|format(student.weight_mult) }}</span></div>
+    {% endif %}
+  </div>
+</section>
+
+{% if rollcall_data is not none %}
+<section class="card">
+  <div class="card-head compact">
+    <h2>点名情况</h2>
+    <a class="link" href="{{ url_for('rollcall_page') }}">查看全部</a>
+  </div>
+  <p class="summary-line">累计被点 <b>{{ rollcall_data.called }}</b> 次</p>
+  {% if rollcall_data.recent %}
+  <ul class="list">
+    {% for call in rollcall_data.recent %}
+    <li>
+      <div class="list-main">
+        <div class="list-name">{{ call.called_at }}</div>
+        {% if call.note %}<div class="list-sub"><span>{{ call.note }}</span></div>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">还没有点名记录</div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if homework_data is not none %}
+<section class="card">
+  <div class="card-head compact">
+    <h2>作业情况</h2>
+    <a class="link" href="{{ url_for('homework_list') }}">查看全部</a>
+  </div>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">已交</span><span class="info-value tag success">{{ homework_data.submitted }}</span></div>
+    <div class="info-item"><span class="info-label">迟交</span><span class="info-value tag warning">{{ homework_data.late }}</span></div>
+    <div class="info-item"><span class="info-label">未交</span><span class="info-value tag danger">{{ homework_data.missing }}</span></div>
+    <div class="info-item"><span class="info-label">连续未交</span><span class="info-value {% if homework_data.streak >= 2 %}tag danger{% elif homework_data.streak == 1 %}tag warning{% endif %}">{{ homework_data.streak }} 次</span></div>
+  </div>
+  {% if homework_data.recent %}
+  <ul class="list">
+    {% for item in homework_data.recent %}
+    <li>
+      <div class="list-main">
+        <div class="list-name">{{ item.title }}</div>
+        <div class="list-sub"><span>截止 {{ item.due_date }}</span></div>
+      </div>
+      {% if item.status == "submitted" %}<span class="tag success">已交</span>
+      {% elif item.status == "late" %}<span class="tag warning">迟交</span>
+      {% else %}<span class="tag danger">未交</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">还没有作业</div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if grades_data is not none %}
+<section class="card">
+  <div class="card-head compact">
+    <h2>成绩情况</h2>
+    <a class="link" href="{{ url_for('grades_list') }}">查看全部</a>
+  </div>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">加权总评</span><span class="info-value">{{ grades_data.total_text }}</span></div>
+    <div class="info-item"><span class="info-label">班级排名</span><span class="info-value">{{ grades_data.rank_text }}</span></div>
+  </div>
+  {% if grades_data.has_exams %}
+  <ul class="list">
+    {% for item in grades_data["items"] %}
+    <li>
+      <div class="list-main">
+        <div class="list-name">{{ item.exam_name }}</div>
+        <div class="list-sub"><span>权重 {{ "%g"|format(item.weight * 100) }}%</span></div>
+      </div>
+      <span class="list-value">{{ item.score_text }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">还没有成绩项</div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

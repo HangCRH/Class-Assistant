@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}加权点名 ClassMate 班级助手{% endblock %}
+{% block page_title %}加权点名{% endblock %}
+{% block page_desc %}<p>最近 5 次内被点过的学生不参与抽取，被点次数少的学生权重更高</p>{% endblock %}
+{% block content %}
+<div id="rollcallApp" data-has-students="{{ '1' if state.has_students else '0' }}">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>本次抽中</h2>
+        <p id="rollcallStats"><span>候选池 {{ state.pool|length }} 人</span><span>平均被点 {{ "%.2f"|format(state.average) }}</span><span>累计点名 {{ state.total_calls }} 次</span></p>
+      </div>
+      {% if can("rollcall.use") %}
+      <button type="button" class="btn btn-primary" id="rollcallBtn" {% if not state.has_students %}disabled{% endif %}>开始点名</button>
+      {% else %}
+      <span class="muted">当前账号没有执行点名权限</span>
+      {% endif %}
+    </div>
+    {% if not state.has_students %}
+    <div class="empty">名单为空，请先到班级设置添加学生</div>
+    {% endif %}
+    <div id="rollcallError" class="flash error" hidden></div>
+    <div class="chosen-card" id="chosenCard">
+      <div class="muted">点击「开始点名」抽取一名学生</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head compact">
+      <div>
+        <h2>候选池</h2>
+        <p><span id="poolSummary">最近 5 次内被点过的学生不参与抽取</span></p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>姓名</th><th>学号</th><th>分组</th><th>被点次数</th><th>欠点度</th><th>权重</th><th>概率</th></tr>
+        </thead>
+        <tbody id="poolBody">
+          {% if state.pool %}
+          {% set max_weight = state.pool|map(attribute="weight")|max %}
+          {% for item in state.pool %}
+          <tr>
+            <td>{{ item.name }}</td>
+            <td>{{ item.student_no }}</td>
+            <td>{{ item.group_name or "—" }}</td>
+            <td>{{ item.called }}</td>
+            <td>{% if item.gap >= 0 %}+{% endif %}{{ "%.2f"|format(item.gap) }}</td>
+            <td>
+              <div class="weight-cell">
+                <div class="bar-track"><div class="bar-fill" style="width: {{ "%.1f"|format(item.weight / max_weight * 100 if max_weight else 0) }}%;"></div></div>
+                <span>{{ "%.2f"|format(item.weight) }}</span>
+              </div>
+            </td>
+            <td>{{ "%.1f"|format(item.prob * 100) }}%</td>
+          </tr>
+          {% endfor %}
+          {% else %}
+          <tr><td colspan="7"><div class="empty">暂无可抽取的学生</div></td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section class="card">
+      <div class="card-head compact">
+        <h2>被点次数榜</h2>
+      </div>
+      <ul class="list" id="rankingList">
+        {% if state.ranking %}
+        {% for item in state.ranking %}
+        <li>
+          <div class="list-main">
+            <div class="list-name">{{ item.name }}</div>
+            <div class="list-sub"><span>{{ item.student_no }}</span><span>{{ item.group_name }}</span></div>
+          </div>
+          <span class="tag">{{ item.called }} 次</span>
+        </li>
+        {% endfor %}
+        {% else %}
+        <li><div class="empty">还没有学生</div></li>
+        {% endif %}
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-head compact">
+        <h2>最近点名记录</h2>
+      </div>
+      <ul class="list" id="historyList">
+        {% if state.history %}
+        {% for item in state.history %}
+        <li>
+          <div class="list-main">
+            <div class="list-name">{{ item.name }}</div>
+            <div class="list-sub"><span>{{ item.student_no }}</span><span>{{ item.group_name }}</span></div>
+          </div>
+          <span class="muted list-time">{{ item.called_at }}</span>
+        </li>
+        {% endfor %}
+        {% else %}
+        <li><div class="empty">暂无点名记录</div></li>
+        {% endif %}
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/rollcall.js') }}"></script>
+{% endblock %}

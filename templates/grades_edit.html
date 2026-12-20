@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_pager.html" import render_pager %}
+{% block title %}录入成绩 ClassMate 班级助手{% endblock %}
+{% block page_title %}成绩分析{% endblock %}
+{% block page_desc %}<p>录入或修改学生成绩</p>{% endblock %}
+{% block content %}
+{% include "_tabs_grades.html" %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <a class="link" href="{{ url_for('grades_list') }}">← 返回成绩统计</a>
+      <h2>录入成绩</h2>
+      <p><span>留空表示缺考，分数范围 0 到 100</span></p>
+    </div>
+  </div>
+
+  <div class="chips">
+    <a class="chip {% if not exam_filter %}active{% endif %}" href="{{ url_for('grades_edit') }}">全部成绩项</a>
+    {% for exam in exams %}
+    <a class="chip {% if exam_filter == exam.id|string %}active{% endif %}" href="{{ url_for('grades_edit', exam=exam.id) }}">{{ exam.name }} {{ "%g"|format(exam.weight * 100) }}%</a>
+    {% endfor %}
+  </div>
+
+  {% if not displayed_exams %}
+  <div class="empty">
+    还没有成绩项{% if can("grades.exam.create") %}，请先到<a class="link" href="{{ url_for('grades_exams') }}">成绩项设置</a>添加{% endif %}
+  </div>
+  {% elif rows %}
+  <form method="post" action="{{ url_for('grades_edit') }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="exam" value="{{ exam_filter }}">
+    <input type="hidden" name="page" value="{{ meta.page }}">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>学号</th>
+            <th>姓名</th>
+            {% for exam in displayed_exams %}
+            <th>{{ exam.name }} {{ "%g"|format(exam.weight * 100) }}%</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>{{ row.student_no }}</td>
+            <td>{{ row.name }}</td>
+            {% for exam in displayed_exams %}
+            <td>
+              <input class="score-input" type="number" name="score_{{ row.id }}_{{ exam.id }}" value="{{ row.scores[exam.id] }}" min="0" max="100" step="0.1" placeholder="留空表示缺考" inputmode="decimal">
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="toolbar toolbar-between">
+      <button type="submit" class="btn btn-primary">保存成绩</button>
+    </div>
+  </form>
+  {{ render_pager(pager, "人") }}
+  {% else %}
+  <div class="empty">还没有学生，请先到班级设置添加学生</div>
+  {% endif %}
+</section>
+{% endblock %}

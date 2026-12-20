@@ -1,0 +1,48 @@
+<section class="card" id="accountsApp"
+         data-initial-type="{{ initial_type }}"
+         data-actor-id="{{ actor_id }}"
+         data-can-edit="{{ '1' if can('account.edit') else '0' }}"
+         data-can-assign-role="{{ '1' if can('account.assign_role') else '0' }}">
+  <div class="card-head">
+    <div>
+      <h2>账号管理</h2>
+      <p><span>管理登录账号、角色与启用状态</span></p>
+    </div>
+    <div class="card-actions">
+      {% if can("class.view") %}
+      <a class="link" href="{{ url_for('manage_class') }}#teachers">管理教师资料</a>
+      {% endif %}
+      {% if can("role.view") %}
+      <a class="link" href="{{ url_for('manage_roles') }}">角色权限</a>
+      {% endif %}
+      {% if can("account.create") %}
+      <a class="btn btn-primary" href="{{ url_for('manage_account_add') }}">添加账号</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <label class="search search-wide">
+      <input id="accountSearch" type="search" placeholder="搜索用户名或显示姓名" autocomplete="off">
+    </label>
+  </div>
+  <div class="chips" id="accountChips">
+    <button type="button" class="chip" data-filter="all">全部<span class="num" data-count="all"></span></button>
+    <button type="button" class="chip" data-filter="type:teacher">教师<span class="num" data-count="teacher"></span></button>
+    <button type="button" class="chip" data-filter="type:student">学生<span class="num" data-count="student"></span></button>
+    <button type="button" class="chip" data-filter="active:1">启用<span class="num" data-count="active"></span></button>
+    <button type="button" class="chip" data-filter="active:0">停用<span class="num" data-count="inactive"></span></button>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>用户名</th><th>显示姓名</th><th>账号类型</th><th>角色</th><th>状态</th><th>操作</th></tr>
+      </thead>
+      <tbody id="accountRows">
+        <tr><td colspan="6"><div class="empty">加载中...</div></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div id="accountPager"></div>
+</section>

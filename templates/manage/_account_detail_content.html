@@ -1,0 +1,118 @@
+<section class="card">
+  <div class="card-head">
+    <div>
+      {% if back == "teachers" %}
+      <a class="link" href="{{ url_for('manage_class') }}#teachers">← 返回教师管理</a>
+      {% else %}
+      <a class="link" href="{{ url_for('manage_accounts') }}">← 返回账号管理</a>
+      {% endif %}
+      <h2>{{ target.display_name or target.username }}</h2>
+      <p>
+        <span>{{ "老师" if target.type == "teacher" else "学生" }}</span>
+        {% if target.subject %}<span>{{ target.subject }}</span>{% endif %}
+        <span>{{ target.role_name }}</span>
+        <span>{{ "启用" if target.active else "停用" }}</span>
+      </p>
+    </div>
+  </div>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">显示姓名</span><span class="info-value">{{ target.display_name or target.username }}</span></div>
+    <div class="info-item"><span class="info-label">用户名</span><span class="info-value">{{ target.username }}</span></div>
+    <div class="info-item"><span class="info-label">账号类型</span><span class="info-value">{{ "老师" if target.type == "teacher" else "学生" }}</span></div>
+    {% if target.type == "teacher" %}
+    <div class="info-item"><span class="info-label">科目</span><span class="info-value">{{ target.subject or "—" }}</span></div>
+    {% endif %}
+    <div class="info-item"><span class="info-label">角色</span><span class="info-value">{{ target.role_name }}</span></div>
+    <div class="info-item"><span class="info-label">状态</span><span class="info-value {% if target.active %}tag success{% else %}tag muted{% endif %}">{{ "启用" if target.active else "停用" }}</span></div>
+    <div class="info-item"><span class="info-label">创建时间</span><span class="info-value">{{ target.created_at }}</span></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head compact">
+    <div>
+      <h2>角色信息</h2>
+      <p><span>{{ target.role_name }}</span><span>{{ role_perm_count }} 项权限</span></p>
+    </div>
+    {% if can("role.view") %}
+    <a class="link" href="{{ url_for('manage_roles') }}">查看角色权限</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>账号操作</h2>
+      <p><span>操作按权限与防提权规则限制</span></p>
+    </div>
+  </div>
+
+  {% if can("account.edit") %}
+  <div class="operation-grid">
+    <form method="post" action="{{ url_for('manage_teacher_edit', account_id=target.id) }}" class="operation-card">
+      {{ csrf_field() }}
+      <h3>编辑资料</h3>
+      <input type="hidden" name="next" value="{{ url_for('manage_account_detail', account_id=target.id) }}{% if back == 'teachers' %}?from=teachers{% endif %}">
+      <div class="form-row">
+        <label for="display_name">显示姓名</label>
+        <input id="display_name" name="display_name" type="text" maxlength="50" value="{{ target.display_name }}">
+      </div>
+      {% if target.type == "teacher" %}
+      <div class="form-row">
+        <label for="subject">科目</label>
+        <input id="subject" name="subject" type="text" maxlength="50" value="{{ target.subject }}">
+      </div>
+      {% else %}
+      <input type="hidden" name="subject" value="{{ target.subject }}">
+      {% endif %}
+      <div class="form-actions"><button type="submit" class="btn btn-primary">保存资料</button></div>
+    </form>
+
+    <form method="post" action="{{ url_for('manage_account_reset', account_id=target.id) }}" class="operation-card" id="reset-password">
+      {{ csrf_field() }}
+      <h3>重置密码</h3>
+      <input type="hidden" name="next" value="{{ url_for('manage_account_detail', account_id=target.id) }}{% if back == 'teachers' %}?from=teachers{% endif %}">
+      <div class="form-row">
+        <label for="new_password">新密码</label>
+        <input id="new_password" name="password" type="password" minlength="6" required autocomplete="new-password" placeholder="至少 6 位">
+      </div>
+      <div class="form-actions"><button type="submit" class="btn">重置密码</button></div>
+    </form>
+  </div>
+
+  <div class="operation-row">
+    {% if not is_self %}
+    <form method="post" action="{{ url_for('manage_account_toggle', account_id=target.id) }}" data-confirm="确定{{ '停用' if target.active else '启用' }}该账号吗？" class="inline-action">
+      {{ csrf_field() }}
+      <input type="hidden" name="next" value="{{ url_for('manage_account_detail', account_id=target.id) }}{% if back == 'teachers' %}?from=teachers{% endif %}">
+      <button type="submit" class="btn {{ 'btn-danger' if target.active else '' }}">{{ "停用账号" if target.active else "启用账号" }}</button>
+    </form>
+    {% else %}
+    <span class="muted">当前登录账号不能停用自己</span>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="empty">当前账号没有编辑账号的权限</div>
+  {% endif %}
+
+  {% if can("account.assign_role") and not is_self %}
+  <form method="post" action="{{ url_for('manage_account_role', account_id=target.id) }}" class="form-grid form-grid-inline role-form">
+    {{ csrf_field() }}
+    <input type="hidden" name="next" value="{{ url_for('manage_account_detail', account_id=target.id) }}{% if back == 'teachers' %}?from=teachers{% endif %}">
+    <div class="form-row">
+      <label for="role_id">调整角色</label>
+      <select id="role_id" name="role_id" required>
+        {% for role in assignable_roles %}
+        <option value="{{ role.id }}" {% if role.id == target.role_id %}selected{% endif %}>{{ role.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn">调整角色</button>
+    </div>
+  </form>
+  {% elif is_self %}
+  <p class="muted card-note">不能修改自己的角色</p>
+  {% endif %}
+</section>

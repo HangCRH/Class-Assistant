@@ -1,0 +1,79 @@
+{% from "_pager.html" import render_pager %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>角色权限</h2>
+      <p><span>数据驱动的细粒度权限与委派管理</span></p>
+    </div>
+    <div class="card-actions">
+      {% if can("account.view") %}
+      <a class="link" href="{{ url_for('manage_accounts') }}">账号管理</a>
+      {% endif %}
+      {% if can("role.create") %}
+      <a class="btn btn-primary" href="{{ url_for('manage_role_add') }}">新建角色</a>
+      {% endif %}
+      {% if is_super_admin and can("role.grant") %}
+      <form method="post" action="{{ url_for('manage_roles_reset_defaults') }}" data-confirm="确定恢复系统角色的默认权限吗？自定义角色不会受影响。" class="inline-action">
+        {{ csrf_field() }}
+        <button type="submit" class="btn">恢复默认</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="chips">
+    <a class="chip {% if filter_key == 'all' %}active{% endif %}" href="{{ url_for('manage_roles', filter='all') }}">全部<span class="num">{{ counts.all }}</span></a>
+    <a class="chip {% if filter_key == 'system' %}active{% endif %}" href="{{ url_for('manage_roles', filter='system') }}">系统<span class="num">{{ counts.system }}</span></a>
+    <a class="chip {% if filter_key == 'custom' %}active{% endif %}" href="{{ url_for('manage_roles', filter='custom') }}">自定义<span class="num">{{ counts.custom }}</span></a>
+  </div>
+
+  {% if roles %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>角色名称</th><th>类型</th><th>权限数量</th><th>账号数</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {% for role in roles %}
+        <tr>
+          <td>
+            <div class="list-name">{{ role.name }}</div>
+            {% if role.description %}<div class="list-sub"><span>{{ role.description }}</span></div>{% endif %}
+          </td>
+          <td>{% if role.is_system %}<span class="tag muted">系统</span>{% else %}<span class="tag">自定义</span>{% endif %}</td>
+          <td>{{ role.perm_count_text }}</td>
+          <td>{{ role.account_count }}</td>
+          <td class="actions-cell">
+            {% if role.can_grant %}
+            <a class="link" href="{{ url_for('manage_role_permissions', role_id=role.id) }}">权限</a>
+            {% elif role.is_super_admin_role %}
+            <span class="muted">只读</span>
+            {% endif %}
+            {% if role.can_edit %}
+            <details class="inline-details row-details">
+              <summary class="link">编辑</summary>
+              <form method="post" action="{{ url_for('manage_role_edit', role_id=role.id) }}" class="inline-form-row">
+                {{ csrf_field() }}
+                <input name="name" type="text" maxlength="30" required value="{{ role.name }}" aria-label="角色名称">
+                <input name="description" type="text" maxlength="200" value="{{ role.description }}" placeholder="说明" aria-label="角色说明">
+                <button type="submit" class="btn btn-small btn-primary">保存</button>
+              </form>
+            </details>
+            {% endif %}
+            {% if role.can_delete %}
+            <form method="post" action="{{ url_for('manage_role_delete', role_id=role.id) }}" data-confirm="确定删除该自定义角色吗？" class="inline-action">
+              {{ csrf_field() }}
+              <button type="submit" class="btn btn-small btn-danger">删除</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pager(pager, "个") }}
+  {% else %}
+  <div class="empty">没有符合条件的角色</div>
+  {% endif %}
+</section>

@@ -1,0 +1,42 @@
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>系统设置</h2>
+      <p><span>系统级参数与系统信息</span></p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('manage_settings_save') }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="site_title">站点标题</label>
+      <input id="site_title" name="site_title" type="text" maxlength="100" required value="{{ values.site_title }}" {% if not can("settings.edit") %}readonly{% endif %}>
+    </div>
+    <div class="form-row">
+      <label for="page_size_default">默认每页条数</label>
+      <select id="page_size_default" name="page_size_default" {% if not can("settings.edit") %}disabled{% endif %}>
+        {% for size in ["10", "20", "50"] %}
+        <option value="{{ size }}" {% if values.page_size_default == size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if can("settings.edit") %}
+    <div class="form-actions form-row-wide">
+      <button type="submit" class="btn btn-primary">保存设置</button>
+    </div>
+    {% endif %}
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head compact">
+    <div>
+      <h2>系统信息</h2>
+      <p><span>只读信息</span></p>
+    </div>
+  </div>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">数据库文件</span><span class="info-value">{{ system_info.database }}</span></div>
+    <div class="info-item"><span class="info-label">账号总数</span><span class="info-value">{{ system_info.accounts }}</span></div>
+    <div class="info-item"><span class="info-label">版本号</span><span class="info-value">{{ system_info.version }}</span></div>
+  </div>
+</section>

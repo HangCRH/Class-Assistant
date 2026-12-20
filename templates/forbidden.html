@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}你没有权限查看此页面 ClassMate 班级助手{% endblock %}
+{% block page_title %}{% if module == "homework" %}作业统计{% elif module == "grades" %}成绩分析{% else %}无法访问{% endif %}{% endblock %}
+{% block content %}
+{% if module == "homework" and can("homework.view") %}{% include "_tabs_homework.html" %}{% endif %}
+{% if module == "grades" and can("grades.view") %}{% include "_tabs_grades.html" %}{% endif %}
+<section class="card forbidden-card">
+  <h2>你没有权限查看此页面</h2>
+  {% if forbidden_name %}
+  <p class="muted">当前账号缺少「{{ forbidden_name }}」权限（{{ forbidden_perm }}）</p>
+  {% else %}
+  <p class="muted">当前账号没有访问该页面的权限</p>
+  {% endif %}
+  <div class="form-actions">
+    <button type="button" class="btn" data-back>返回上一页</button>
+    <a class="btn btn-primary" href="{{ url_for('dashboard') }}">返回首页</a>
+  </div>
+</section>
+{% endblock %}

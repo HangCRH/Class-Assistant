@@ -1,0 +1,22 @@
+{% extends "simple_base.html" %}
+{% block title %}登录 ClassMate 班级助手{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <div class="auth-brand">ClassMate 班级助手</div>
+  <h1>登录</h1>
+  <p class="auth-desc">使用账号和密码进入班级助手</p>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="{{ url_for('login') }}" class="auth-form">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="username">用户名</label>
+      <input id="username" name="username" type="text" value="{{ username }}" required autocomplete="username" autofocus>
+    </div>
+    <div class="form-row">
+      <label for="password">密码</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password">
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">登录</button>
+  </form>
+</div>
+{% endblock %}

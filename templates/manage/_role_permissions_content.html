@@ -1,0 +1,45 @@
+<section class="card">
+  <div class="card-head">
+    <div>
+      <a class="link" href="{{ url_for('manage_roles') }}">← 返回角色权限</a>
+      <h2>权限配置 {{ role.name }}</h2>
+      <p><span>{{ "系统角色" if role.is_system else "自定义角色" }}</span><span>按模块分组配置</span></p>
+    </div>
+  </div>
+
+  {% if notice %}
+  <div class="notice">{{ notice }}</div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('manage_role_permissions', role_id=role.id) }}">
+    {{ csrf_field() }}
+    {% for group in groups %}
+    <div class="perm-group">
+      <h3>{{ group.name }}</h3>
+      <div class="perm-grid">
+        {% for item in group["items"] %}
+        <label class="perm-item {% if item.checked %}checked{% endif %}">
+          <input type="checkbox" name="perms" value="{{ item.key }}" data-perm="{{ item.key }}" data-requires="{{ item.requires }}" {% if item.checked %}checked{% endif %} {% if item.disabled %}disabled{% endif %}>
+          <span class="perm-text">
+            <span class="perm-name">{{ item.name }}</span>
+            <span class="perm-key">{{ item.key }}</span>
+            <span class="perm-desc">{{ item.description }}</span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+
+    {% if editable %}
+    <div class="form-actions">
+      <a class="btn" href="{{ url_for('manage_roles') }}">取消</a>
+      <button type="submit" class="btn btn-primary">保存权限</button>
+    </div>
+    {% else %}
+    <div class="form-actions">
+      <a class="btn" href="{{ url_for('manage_roles') }}">返回角色权限</a>
+    </div>
+    {% endif %}
+  </form>
+</section>

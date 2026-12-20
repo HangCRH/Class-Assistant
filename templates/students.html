@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}学生名单 ClassMate 班级助手{% endblock %}
+{% block page_title %}学生名单{% endblock %}
+{% block page_desc %}<p>所有已登录账号均可查看，姓名、学号与分组为公开信息</p>{% endblock %}
+{% block topbar_actions %}
+{% if can("student.create") or can("student.edit") %}
+<a class="btn" href="{{ url_for('manage_class') }}#students">管理学生</a>
+{% endif %}
+{% endblock %}
+{% block content %}
+<section class="card" id="studentsApp">
+  <div class="toolbar">
+    <label class="search search-wide">
+      <input id="studentSearch" type="search" placeholder="搜索学号或姓名" autocomplete="off">
+    </label>
+  </div>
+  <div class="chips" id="studentGroupChips">
+    <button type="button" class="chip active" data-group="">全部<span class="num">{{ group_counts.total }}</span></button>
+    {% for group in group_counts.groups %}
+    <button type="button" class="chip" data-group="{{ group.name }}">{{ group.name }}<span class="num">{{ group.count }}</span></button>
+    {% endfor %}
+  </div>
+  <div class="student-grid" id="studentGrid">
+    <div class="empty">加载中...</div>
+  </div>
+  <div id="studentPager"></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pager.js') }}"></script>
+<script src="{{ url_for('static', filename='js/students.js') }}"></script>
+{% endblock %}

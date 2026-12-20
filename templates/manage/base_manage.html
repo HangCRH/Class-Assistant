@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}管理中心 ClassMate 班级助手{% endblock %}
+{% block page_title %}管理中心{% endblock %}
+{% block page_desc %}<p>班级设置 账号管理 角色权限 系统设置</p>{% endblock %}
+{% block content %}
+<div class="top-progress" id="manageProgress" aria-hidden="true"><span></span></div>
+<nav class="tabs manage-tabs" aria-label="管理中心标签">
+  {% if can("class.view") %}
+  <a class="tab {% if active_tab == 'class' %}active{% endif %}" href="{{ url_for('manage_class') }}" data-manage-tab>班级设置</a>
+  {% endif %}
+  {% if can("account.view") %}
+  <a class="tab {% if active_tab == 'accounts' %}active{% endif %}" href="{{ url_for('manage_accounts') }}" data-manage-tab>账号管理</a>
+  {% endif %}
+  {% if can("role.view") %}
+  <a class="tab {% if active_tab == 'roles' %}active{% endif %}" href="{{ url_for('manage_roles') }}" data-manage-tab>角色权限</a>
+  {% endif %}
+  {% if can("settings.view") %}
+  <a class="tab {% if active_tab == 'settings' %}active{% endif %}" href="{{ url_for('manage_settings') }}" data-manage-tab>系统设置</a>
+  {% endif %}
+</nav>
+<div id="manage-content">
+  {% block manage_content %}{% include "manage/_forbidden.html" %}{% endblock %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pager.js') }}"></script>
+<script src="{{ url_for('static', filename='js/accounts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/roles.js') }}"></script>
+<script src="{{ url_for('static', filename='js/manage.js') }}"></script>
+{% endblock %}

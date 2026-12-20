@@ -1,5 +1,6 @@
 # Python 编译产物
 __pycache__/
+.secret_key
 *.py[cod]
 
 # 虚拟环境

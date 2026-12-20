@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_pager.html" import render_pager %}
+{% block title %}{{ assignment.title }} 作业明细 ClassMate 班级助手{% endblock %}
+{% block page_title %}作业明细{% endblock %}
+{% block page_desc %}<p>{{ assignment.title }}</p>{% endblock %}
+{% block topbar_actions %}
+<a class="btn" href="{{ url_for('homework_list') }}">返回作业一览</a>
+{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{ assignment.title }}</h2>
+      <p><span>截止 {{ assignment.due_date }}</span></p>
+    </div>
+    <div class="summary-inline">
+      <span class="tag success">已交 {{ counts.submitted }}</span>
+      <span class="tag warning">迟交 {{ counts.late }}</span>
+      <span class="tag danger">未交 {{ counts.missing }}</span>
+    </div>
+  </div>
+  {% if assignment.description %}<p class="muted card-note">{{ assignment.description }}</p>{% endif %}
+
+  <div class="chips">
+    <a class="chip {% if status == '' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id) }}">全部<span class="num">{{ counts.all }}</span></a>
+    <a class="chip {% if status == 'submitted' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id, status='submitted') }}">已交<span class="num">{{ counts.submitted }}</span></a>
+    <a class="chip {% if status == 'late' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id, status='late') }}">迟交<span class="num">{{ counts.late }}</span></a>
+    <a class="chip {% if status == 'missing' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id, status='missing') }}">未交<span class="num">{{ counts.missing }}</span></a>
+  </div>
+
+  {% if students %}
+  <form method="post" action="{{ url_for('homework_save', assignment_id=assignment.id) }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="page" value="{{ meta.page }}">
+    <input type="hidden" name="status" value="{{ status }}">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>学号</th><th>姓名</th><th>提交状态</th></tr>
+        </thead>
+        <tbody>
+          {% for student in students %}
+          <tr>
+            <td>{{ student.student_no }}</td>
+            <td><a class="link-plain" href="{{ url_for('student_detail', student_id=student.id) }}">{{ student.name }}</a></td>
+            <td class="radio-cell">
+              {% for value, label in [("submitted", "已交"), ("late", "迟交"), ("missing", "未交")] %}
+              <label class="radio-option">
+                <input type="radio" name="status_{{ student.id }}" value="{{ value }}" {% if student.status == value %}checked{% endif %} {% if not can("homework.edit") %}disabled{% endif %}>
+                <span>{{ label }}</span>
+              </label>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="toolbar toolbar-between">
+      {% if can("homework.edit") %}
+      <button type="submit" class="btn btn-primary">保存提交情况</button>
+      {% else %}
+      <span class="muted">只读查看，当前账号没有录入提交状态权限</span>
+      {% endif %}
+    </div>
+  </form>
+  {{ render_pager(pager, "人") }}
+  {% else %}
+  <div class="empty">当前筛选下没有学生</div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_pager.html" import render_pager %}
+{% block title %}成绩分析 ClassMate 班级助手{% endblock %}
+{% block page_title %}成绩分析{% endblock %}
+{% block page_desc %}<p>加权总评、排名、统计与分数段分布</p>{% endblock %}
+{% block topbar_actions %}
+{% if can("grades.edit") %}
+<a class="btn" href="{{ url_for('grades_edit') }}">录入成绩</a>
+{% endif %}
+{% if can("grades.exam.create") %}
+<a class="btn" href="{{ url_for('grades_exams') }}">成绩项设置</a>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "_tabs_grades.html" %}
+
+<section class="stats stats-5">
+  <div class="stat-card">
+    <div class="stat-head">平均分</div>
+    <div class="stat-value">{{ summary.average_text }}</div>
+    <div class="stat-hint">当前筛选范围</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-head">最高分</div>
+    <div class="stat-value">{{ summary.max_text }}</div>
+    <div class="stat-hint">当前筛选范围</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-head">最低分</div>
+    <div class="stat-value">{{ summary.min_text }}</div>
+    <div class="stat-hint">当前筛选范围</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-head">及格率</div>
+    <div class="stat-value">{{ summary.pass_rate_text }}</div>
+    <div class="stat-hint">总评不低于 60 分</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-head">优秀率</div>
+    <div class="stat-value">{{ summary.excellent_rate_text }}</div>
+    <div class="stat-hint">总评不低于 90 分</div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>成绩列表</h2>
+      <p><span>缺项显示 —，总评按已录入项重算权重</span></p>
+    </div>
+  </div>
+  <div class="chips">
+    <a class="chip {% if not group %}active{% endif %}" href="{{ url_for('grades_list') }}">全部学生<span class="num">{{ group_counts.total }}</span></a>
+    {% for item in group_counts.groups %}
+    <a class="chip {% if group == item.name %}active{% endif %}" href="{{ url_for('grades_list', group=item.name) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
+    {% endfor %}
+  </div>
+  {% if records %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>排名</th>
+          <th>学号</th>
+          <th>姓名</th>
+          {% for exam in exams %}
+          <th>{{ exam.name }} {{ "%g"|format(exam.weight * 100) }}%</th>
+          {% endfor %}
+          <th>加权总评</th>
+          <th>等级</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for record in records %}
+        <tr>
+          <td>{{ record.rank if record.rank is not none else "—" }}</td>
+          <td>{{ record.student_no }}</td>
+          <td><a class="link-plain" href="{{ url_for('student_detail', student_id=record.id) }}">{{ record.name }}</a></td>
+          {% for item in record["items"] %}
+          <td>{{ item.score_text }}</td>
+          {% endfor %}
+          <td class="num-col"><b>{{ record.total_text }}</b></td>
+          <td>{% if record.level == "优秀" %}<span class="tag success">{{ record.level }}</span>{% elif record.level == "及格" %}<span class="tag">{{ record.level }}</span>{% elif record.level == "不及格" %}<span class="tag danger">{{ record.level }}</span>{% else %}<span class="muted">{{ record.level }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pager(pager, "人") }}
+  {% else %}
+  <div class="empty">还没有学生数据</div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head compact">
+    <div>
+      <h2>分数段分布</h2>
+      <p><span>按当前筛选范围统计</span></p>
+    </div>
+  </div>
+  {% if summary.has_data %}
+  <div class="bars">
+    {% for bar in summary.distribution %}
+    <div class="bar-row">
+      <span>{{ bar.label }}</span>
+      <div class="bar-track"><div class="bar-fill" style="width: {{ bar.percent }}%;"></div></div>
+      <span class="bar-num">{{ bar.count }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty">暂无成绩数据</div>
+  {% endif %}
+</section>
+{% endblock %}

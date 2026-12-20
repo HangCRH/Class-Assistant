@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}成绩项设置 ClassMate 班级助手{% endblock %}
+{% block page_title %}成绩分析{% endblock %}
+{% block page_desc %}<p>管理成绩项与权重</p>{% endblock %}
+{% block content %}
+{% include "_tabs_grades.html" %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <a class="link" href="{{ url_for('grades_list') }}">← 返回成绩统计</a>
+      <h2>成绩项设置</h2>
+      <p><span>权重合计建议为 100%</span></p>
+    </div>
+  </div>
+
+  {% if weight_mismatch %}
+  <div class="notice warning">权重合计为 {{ "%g"|format(total_weight * 100) }}%，建议调整为 100%</div>
+  {% endif %}
+
+  {% if exams %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>成绩项名称</th><th>权重</th></tr>
+      </thead>
+      <tbody>
+        {% for exam in exams %}
+        <tr>
+          <td>{{ exam.name }}</td>
+          <td>{{ "%g"|format(exam.weight) }}（{{ "%g"|format(exam.weight * 100) }}%）</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted card-note">权重合计 {{ "%g"|format(total_weight * 100) }}%</p>
+  {% else %}
+  <div class="empty">还没有成绩项，请在下方添加</div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('grades_exams') }}" class="form-grid form-grid-inline">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="examName">名称</label>
+      <input id="examName" name="name" type="text" maxlength="50" required value="{{ form.name }}" placeholder="例如 平时成绩">
+    </div>
+    <div class="form-row">
+      <label for="examWeight">权重</label>
+      <input id="examWeight" name="weight" type="number" step="0.01" min="0.01" required value="{{ form.weight }}" placeholder="例如 0.3">
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">添加成绩项</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

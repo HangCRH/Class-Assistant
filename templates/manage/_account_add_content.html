@@ -1,0 +1,47 @@
+<section class="card">
+  <div class="card-head">
+    <div>
+      <a class="link" href="{{ url_for('manage_accounts') }}">← 返回账号管理</a>
+      <h2>添加账号</h2>
+      <p><span>学生账号目前仅预留，暂不开放登录</span></p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('manage_account_add') }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="username">用户名</label>
+      <input id="username" name="username" type="text" minlength="2" maxlength="20" required value="{{ form.username }}">
+    </div>
+    <div class="form-row">
+      <label for="password">初始密码</label>
+      <input id="password" name="password" type="password" minlength="6" required autocomplete="new-password">
+    </div>
+    <div class="form-row">
+      <label for="display_name">显示姓名</label>
+      <input id="display_name" name="display_name" type="text" maxlength="50" value="{{ form.display_name }}">
+    </div>
+    <div class="form-row">
+      <label for="subject">科目</label>
+      <input id="subject" name="subject" type="text" maxlength="50" value="{{ form.subject }}" placeholder="教师任教学科，学生可留空">
+    </div>
+    <div class="form-row">
+      <label for="type">账号类型</label>
+      <select id="type" name="type">
+        <option value="teacher" {% if form.type == "teacher" %}selected{% endif %}>教师</option>
+        <option value="student" {% if form.type == "student" %}selected{% endif %}>学生（预留）</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="role_id">角色</label>
+      <select id="role_id" name="role_id" required>
+        {% for role in roles %}
+        <option value="{{ role.id }}" {% if form.role_id|default('') == role.id|string %}selected{% endif %}>{{ role.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-actions form-row-wide">
+      <a class="btn" href="{{ url_for('manage_accounts') }}">取消</a>
+      <button type="submit" class="btn btn-primary">添加账号</button>
+    </div>
+  </form>
+</section>

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_pager.html" import render_pager %}
+{% block title %}作业统计 ClassMate 班级助手{% endblock %}
+{% block page_title %}作业统计{% endblock %}
+{% block page_desc %}<p>查看作业列表、提交情况与连续未交预警</p>{% endblock %}
+{% block topbar_actions %}
+{% if can("homework.create") %}
+<a class="btn btn-primary" href="{{ url_for('homework_add') }}">添加作业</a>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "_tabs_homework.html" %}
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>作业一览</h2>
+      <p><span>按截止日期倒序排列</span></p>
+    </div>
+  </div>
+  <div class="chips">
+    <a class="chip {% if filter_key == 'all' %}active{% endif %}" href="{{ url_for('homework_list', filter='all') }}">全部<span class="num">{{ filter_counts.all }}</span></a>
+    <a class="chip {% if filter_key == 'in_progress' %}active{% endif %}" href="{{ url_for('homework_list', filter='in_progress') }}">进行中<span class="num">{{ filter_counts.in_progress }}</span></a>
+    <a class="chip {% if filter_key == 'closed' %}active{% endif %}" href="{{ url_for('homework_list', filter='closed') }}">已截止<span class="num">{{ filter_counts.closed }}</span></a>
+    <a class="chip {% if filter_key == 'missing' %}active{% endif %}" href="{{ url_for('homework_list', filter='missing') }}">有未交<span class="num">{{ filter_counts.missing }}</span></a>
+  </div>
+  {% if assignments %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>作业名称</th><th>截止日期</th><th>已交</th><th>迟交</th><th>未交</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {% for assignment in assignments %}
+        <tr>
+          <td><a class="link" href="{{ url_for('homework_detail', assignment_id=assignment.id) }}">{{ assignment.title }}</a></td>
+          <td>{{ assignment.due_date }}</td>
+          <td class="num-col success">{{ assignment.submitted }}</td>
+          <td class="num-col warning">{{ assignment.late }}</td>
+          <td class="num-col danger">{{ assignment.missing }}</td>
+          <td><a class="link" href="{{ url_for('homework_detail', assignment_id=assignment.id) }}">查看</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ render_pager(pager, "条") }}
+  {% else %}
+  <div class="empty">还没有作业{% if can("homework.create") %}，点击右上方添加{% endif %}</div>
+  {% endif %}
+</section>
+
+<section class="card" id="warnings">
+  <div class="card-head">
+    <div>
+      <h2>连续未交预警</h2>
+      <p><span>连续 2 次及以上未交</span></p>
+    </div>
+    {% if can("homework.export") %}
+    <a class="btn" href="{{ url_for('homework_export') }}">导出 CSV</a>
+    {% endif %}
+  </div>
+  {% if warnings %}
+  <ul class="list">
+    {% for item in warnings %}
+    <li>
+      <div class="list-main">
+        <div class="list-name"><a class="link-plain" href="{{ url_for('student_detail', student_id=item.id) }}">{{ item.name }}</a></div>
+        <div class="list-sub"><span>{{ item.student_no }}</span><span>{{ item.group_name }}</span></div>
+      </div>
+      <span class="tag danger">连续 {{ item.streak }} 次</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">没有需要预警的学生</div>
+  {% endif %}
+</section>
+{% endblock %}
