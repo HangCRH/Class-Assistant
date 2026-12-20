@@ -196,6 +196,7 @@ ruff check .
 
 ## 文档
 
+- [用户手册](./docs/user-manual.md)
 - [功能设计](./docs/features.md)
 - [前端页面设计](./docs/frontend-pages.md)
 - [设计语言](./docs/design-language.md)
