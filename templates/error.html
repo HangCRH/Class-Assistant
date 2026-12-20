@@ -1,10 +1,10 @@
 {% extends "simple_base.html" %}
-{% block title %}{{ code }} ClassMate 班级助手{% endblock %}
+{% block title %}{{ code }} {{ site_title }}{% endblock %}
 {% block content %}
 <div class="auth-card error-card">
   <div class="error-code">{{ code }}</div>
   <h1>{{ message }}</h1>
-  <p class="auth-desc">ClassMate 班级助手</p>
+  <p class="auth-desc">{{ site_title }}</p>
   <a class="btn btn-primary" href="{{ url_for('dashboard') if current_account else url_for('login') }}">返回首页</a>
 </div>
 {% endblock %}

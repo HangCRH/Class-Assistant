@@ -3,10 +3,10 @@
     <div>
       <a class="link" href="{{ url_for('manage_accounts') }}">← 返回账号管理</a>
       <h2>添加账号</h2>
-      <p><span>学生账号目前仅预留，暂不开放登录</span></p>
+      <p><span>学生账号需关联一名在册学生，只能分配普通用户角色，登录后可查看本人作业、成绩与点名信息</span></p>
     </div>
   </div>
-  <form method="post" action="{{ url_for('manage_account_add') }}" class="form-grid">
+  <form method="post" action="{{ url_for('manage_account_add') }}" class="form-grid" id="accountForm" data-account-form>
     {{ csrf_field() }}
     <div class="form-row">
       <label for="username">用户名</label>
@@ -18,24 +18,33 @@
     </div>
     <div class="form-row">
       <label for="display_name">显示姓名</label>
-      <input id="display_name" name="display_name" type="text" maxlength="50" value="{{ form.display_name }}">
+      <input id="display_name" name="display_name" type="text" maxlength="50" value="{{ form.display_name }}" placeholder="学生可留空，默认使用学生姓名">
     </div>
-    <div class="form-row">
+    <div class="form-row" id="subjectRow">
       <label for="subject">科目</label>
-      <input id="subject" name="subject" type="text" maxlength="50" value="{{ form.subject }}" placeholder="教师任教学科，学生可留空">
+      <input id="subject" name="subject" type="text" maxlength="50" value="{{ form.subject }}" placeholder="教师任教学科">
     </div>
     <div class="form-row">
       <label for="type">账号类型</label>
       <select id="type" name="type">
         <option value="teacher" {% if form.type == "teacher" %}selected{% endif %}>教师</option>
-        <option value="student" {% if form.type == "student" %}selected{% endif %}>学生（预留）</option>
+        <option value="student" {% if form.type == "student" %}selected{% endif %}>学生</option>
+      </select>
+    </div>
+    <div class="form-row" id="studentLinkRow">
+      <label for="student_id">关联学生</label>
+      <select id="student_id" name="student_id">
+        <option value="">请选择在册学生</option>
+        {% for student in linkable_students %}
+        <option value="{{ student.id }}" {% if form.student_id|default('') == student.id|string %}selected{% endif %}>{{ student.student_no }} {{ student.name }}{% if student.group_name %}（{{ student.group_name }}）{% endif %}</option>
+        {% endfor %}
       </select>
     </div>
     <div class="form-row">
       <label for="role_id">角色</label>
       <select id="role_id" name="role_id" required>
         {% for role in roles %}
-        <option value="{{ role.id }}" {% if form.role_id|default('') == role.id|string %}selected{% endif %}>{{ role.name }}</option>
+        <option value="{{ role.id }}" data-role-code="{{ role.code }}" {% if form.role_id|default('') == role.id|string %}selected{% endif %}>{{ role.name }}</option>
         {% endfor %}
       </select>
     </div>

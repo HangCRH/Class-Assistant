@@ -40,9 +40,9 @@
 | `services/rollcall.py` | 加权点名算法与点名记录 |
 | `services/homework.py` | 作业统计、提交状态保存、连续未交预警 |
 | `services/stats.py` | 成绩加权总评、排名、统计与分数段分布 |
-| `templates/` | Jinja2 模板；管理中心外壳与子模板、学生详情、账号详情、错误页 |
+| `templates/` | Jinja2 模板；管理中心外壳与子模板、学生详情、账号详情、错误页；`site_title` 由 `services/auth.py` 的 context processor 注入 |
 | `static/css/app.css` | 全部样式，迁移 `demo/index.html` 的 CSS 变量与组件规则 |
-| `static/js/` | 原生 JS：`pager.js`、`students.js`、`accounts.js`、`rollcall.js`、`roles.js`，以及管理中心局部刷新脚本 |
+| `static/js/` | 原生 JS：`pager.js`、`students.js`、`accounts.js`、`account-form.js`（账号类型 / 关联学生 / 角色联动）、`rollcall.js`、`roles.js`，以及管理中心局部刷新脚本 |
 
 模板、脚本的具体对应关系见 [frontend-pages.md](./frontend-pages.md) 第 4 节。
 
@@ -58,7 +58,7 @@
 - 日期时间以 TEXT 存 `YYYY-MM-DD HH:MM:SS`；SQLite 的 `'now'` 是 UTC，需要本地时间时用 `'localtime'`。
 - 学生删除使用软删除（`active = 0`），保留点名与成绩历史。
 - 数据表清单与字段见 [features.md](./features.md) 第 10 节；权限相关表完整 SQL 见 [permissions.md](./permissions.md) 第 3 节。
-- 不造教师表：教师是 `accounts` 中 `type = 'teacher'` 的账号。
+- 不造教师表：教师是 `accounts` 中 `type = 'teacher'` 的账号；学生账号是 `type = 'student'` 且 `student_id` 关联在册学生（非空时唯一）。
 
 ## 4. 权限与无权限处理
 
@@ -141,4 +141,5 @@
 - 权限页「恢复默认」按钮放在角色权限页头部，仅超级管理员且有 `role.grant` 权限时显示。
 - `seed.py`：随机种子固定为 `20261220`；40 名学生、5 个分组、3 个成绩项、5 次作业、80 条点名记录；演示账号 `admin / admin123`（超级管理员）、`teacher / teacher123`（管理员）、`visitor / visitor123`（普通用户）。
 - `demo/index.html` 仍包含旧导航文案，仅作视觉参考，不是最终结构。
-- 额外拆分出的实现文件：`services/accounts.py`（账号与可见范围/防提权操作）、`services/settings.py`（settings 键值与系统信息）、`services/common.py`（时间与 JSON 辅助）；页面片段模板位于 `templates/manage/_*.html`，由 `manage.js` 局部替换。
+- 额外拆分出的实现文件：`services/accounts.py`（账号与可见范围/防提权操作、学生账号关联校验）、`services/settings.py`（settings 键值与系统信息）、`services/common.py`（时间与 JSON 辅助）；页面片段模板位于 `templates/manage/_*.html`，由 `manage.js` 局部替换。
+- 学生账号已开放登录：必须关联在册学生且只能分配 `user` 角色；首页走学生个人视图，`/students/<本人 id>` 自动显示本人点名 / 作业 / 成绩区块；站点标题 `site_title` 通过 context processor 注入全部模板 `<title>`（以及登录 / 初始化 / 错误页品牌文字）。

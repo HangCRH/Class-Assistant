@@ -1,8 +1,8 @@
 {% extends "simple_base.html" %}
-{% block title %}初始化系统 ClassMate 班级助手{% endblock %}
+{% block title %}初始化系统 {{ site_title }}{% endblock %}
 {% block content %}
 <div class="auth-card">
-  <div class="auth-brand">ClassMate 班级助手</div>
+  <div class="auth-brand">{{ site_title }}</div>
   <h1>初始化系统</h1>
   <p class="auth-desc">首次使用需要创建一个超级管理员</p>
   {% if error %}<div class="flash error">{{ error }}</div>{% endif %}

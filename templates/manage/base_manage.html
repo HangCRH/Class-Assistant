@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}管理中心 ClassMate 班级助手{% endblock %}
+{% block title %}管理中心 {{ site_title }}{% endblock %}
 {% block page_title %}管理中心{% endblock %}
 {% block page_desc %}<p>班级设置 账号管理 角色权限 系统设置</p>{% endblock %}
 {% block content %}
@@ -24,6 +24,7 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/pager.js') }}"></script>
+<script src="{{ url_for('static', filename='js/account-form.js') }}"></script>
 <script src="{{ url_for('static', filename='js/accounts.js') }}"></script>
 <script src="{{ url_for('static', filename='js/roles.js') }}"></script>
 <script src="{{ url_for('static', filename='js/manage.js') }}"></script>

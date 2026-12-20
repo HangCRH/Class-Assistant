@@ -220,6 +220,111 @@ def register_routes(app):
         role = g.role
         display_name = account["display_name"] or account["username"]
         type_label = "老师" if account["type"] == "teacher" else "学生"
+        class_settings = settings_service.get_all_settings(conn)
+
+        if account["type"] == "student":
+            student = None
+            if account["student_id"]:
+                student = students_service.get_student(conn, account["student_id"])
+            if student is None:
+                return render_template(
+                    "dashboard.html",
+                    display_name=display_name,
+                    type_label=type_label,
+                    subject="",
+                    role_name=role["name"] if role else "",
+                    quick_links=[],
+                    todos=[],
+                    cards=[],
+                    recent_calls=[],
+                    my_calls=[],
+                    student_view=None,
+                    class_name=class_settings["class_name"],
+                )
+
+            hw_summary = homework_service.student_homework_summary(
+                conn, student["id"]
+            )
+            grade_summary = stats_service.get_student_grade_summary(conn, student["id"])
+            call_summary = rollcall_service.student_call_summary(conn, student["id"])
+            detail_url = url_for("student_detail", student_id=student["id"])
+            quick_links = [{"href": detail_url, "label": "我的信息"}]
+
+            todos = []
+            if hw_summary["missing"] > 0:
+                todos.append(
+                    {
+                        "title": "我的未交作业",
+                        "desc": "尚未提交的作业",
+                        "count": hw_summary["missing"],
+                        "count_unit": "项",
+                        "href": detail_url,
+                        "action": "查看",
+                    }
+                )
+            if hw_summary["streak"] >= 2:
+                todos.append(
+                    {
+                        "title": "连续未交提醒",
+                        "desc": "最近连续未交的作业次数",
+                        "count": hw_summary["streak"],
+                        "count_unit": "次",
+                        "href": detail_url,
+                        "action": "查看",
+                    }
+                )
+            if grade_summary["total_text"] != "—":
+                todos.append(
+                    {
+                        "title": "我的加权总评",
+                        "desc": "当前成绩汇总",
+                        "count": grade_summary["total_text"],
+                        "count_unit": "分",
+                        "href": detail_url,
+                        "action": "查看",
+                    }
+                )
+
+            cards = [
+                {
+                    "label": "被点次数",
+                    "value": call_summary["called"],
+                    "hint": "查看我的点名记录",
+                    "href": detail_url,
+                },
+                {
+                    "label": "未交作业",
+                    "value": hw_summary["missing"],
+                    "hint": "共 %d 项作业" % hw_summary["total"],
+                    "href": detail_url,
+                },
+                {
+                    "label": "加权总评",
+                    "value": grade_summary["total_text"],
+                    "hint": "查看我的成绩",
+                    "href": detail_url,
+                },
+                {
+                    "label": "班级排名",
+                    "value": grade_summary["rank_text"],
+                    "hint": "全班排名",
+                    "href": detail_url,
+                },
+            ]
+            return render_template(
+                "dashboard.html",
+                display_name=display_name,
+                type_label=type_label,
+                subject="",
+                role_name=role["name"] if role else "",
+                quick_links=quick_links,
+                todos=todos,
+                cards=cards,
+                recent_calls=[],
+                my_calls=call_summary["recent"],
+                student_view=student,
+                class_name=class_settings["class_name"],
+            )
 
         quick_links = []
         if can("class.view"):
@@ -268,35 +373,6 @@ def register_routes(app):
                         "action": "去录入",
                     }
                 )
-        if account["type"] == "student" and account["student_id"]:
-            hw_summary = homework_service.student_homework_summary(
-                conn, account["student_id"]
-            )
-            if hw_summary["missing"] > 0:
-                todos.append(
-                    {
-                        "title": "我的未交作业",
-                        "desc": "尚未提交的作业",
-                        "count": hw_summary["missing"],
-                        "count_unit": "项",
-                        "href": url_for("student_detail", student_id=account["student_id"]),
-                        "action": "查看",
-                    }
-                )
-            grade_summary = stats_service.get_student_grade_summary(
-                conn, account["student_id"]
-            )
-            if grade_summary["total_text"] != "—":
-                todos.append(
-                    {
-                        "title": "最近成绩",
-                        "desc": "当前加权总评",
-                        "count": grade_summary["total_text"],
-                        "count_unit": "分",
-                        "href": url_for("student_detail", student_id=account["student_id"]),
-                        "action": "查看",
-                    }
-                )
 
         cards = [
             {
@@ -337,7 +413,6 @@ def register_routes(app):
         recent_calls = (
             rollcall_service.history(conn, 6) if can("rollcall.view") else []
         )
-        class_settings = settings_service.get_all_settings(conn)
         return render_template(
             "dashboard.html",
             display_name=display_name,
@@ -348,6 +423,8 @@ def register_routes(app):
             todos=todos,
             cards=cards,
             recent_calls=recent_calls,
+            my_calls=[],
+            student_view=None,
             class_name=class_settings["class_name"],
         )
 
@@ -365,19 +442,22 @@ def register_routes(app):
         student = students_service.get_student(conn, student_id)
         if student is None:
             abort(404)
+        own_student = (
+            g.account["type"] == "student" and g.account["student_id"] == student_id
+        )
         rollcall_data = (
             rollcall_service.student_call_summary(conn, student_id)
-            if can("rollcall.view")
+            if can("rollcall.view") or own_student
             else None
         )
         homework_data = (
             homework_service.student_homework_summary(conn, student_id)
-            if can("homework.view")
+            if can("homework.view") or own_student
             else None
         )
         grades_data = (
             stats_service.get_student_grade_summary(conn, student_id)
-            if can("grades.view")
+            if can("grades.view") or own_student
             else None
         )
         return render_template(
@@ -816,6 +896,8 @@ def register_routes(app):
             target,
             request.form.get("display_name", ""),
             request.form.get("subject", ""),
+            student_id=request.form.get("student_id"),
+            update_student_link=target["type"] == "student",
         )
         flash(message, "success" if ok else "error")
         default_url = url_for("manage_class") + "#teachers"
@@ -845,6 +927,7 @@ def register_routes(app):
             "subject": "",
             "type": request.args.get("type") or "teacher",
             "role_id": "",
+            "student_id": "",
         }
         if form["type"] not in ("teacher", "student"):
             form["type"] = "teacher"
@@ -855,7 +938,10 @@ def register_routes(app):
                 "subject": (request.form.get("subject") or "").strip(),
                 "type": request.form.get("type") or "teacher",
                 "role_id": (request.form.get("role_id") or "").strip(),
+                "student_id": (request.form.get("student_id") or "").strip(),
             }
+            if form["type"] not in ("teacher", "student"):
+                form["type"] = "teacher"
             ok, message = accounts_service.create_account(
                 conn,
                 g.actor,
@@ -865,19 +951,21 @@ def register_routes(app):
                 request.form.get("role_id") or "",
                 form["display_name"],
                 form["subject"],
+                student_id=form["student_id"],
             )
             if ok:
                 flash(message, "success")
                 return redirect(url_for("manage_accounts"))
             flash(message, "error")
-        role_type = form["type"] if form["type"] in ("teacher", "student") else "teacher"
-        roles = accounts_service.assignable_roles(conn, g.actor, role_type)
+        roles = accounts_service.assignable_roles(conn, g.actor, "teacher")
+        linkable_students = accounts_service.list_linkable_students(conn)
         return render_manage(
             "manage/account_add.html",
             "manage/_account_add_content.html",
             "accounts",
             form=form,
             roles=roles,
+            linkable_students=linkable_students,
         )
 
     @app.route("/manage/accounts/<int:account_id>")
@@ -896,6 +984,16 @@ def register_routes(app):
         if can("account.assign_role") and not is_self:
             assignable = accounts_service.assignable_roles(conn, g.actor, target["type"])
         back = "teachers" if request.args.get("from") == "teachers" else "accounts"
+        linked_student = None
+        linkable_students = []
+        if target["type"] == "student":
+            if target["student_id"]:
+                linked_student = students_service.get_student(
+                    conn, target["student_id"], include_inactive=True
+                )
+            linkable_students = accounts_service.list_linkable_students(
+                conn, exclude_account_id=target["id"]
+            )
         return render_manage(
             "manage/account_detail.html",
             "manage/_account_detail_content.html",
@@ -905,6 +1003,8 @@ def register_routes(app):
             assignable_roles=assignable,
             is_self=is_self,
             back=back,
+            linked_student=linked_student,
+            linkable_students=linkable_students,
         )
 
     @app.route("/manage/accounts/<int:account_id>/reset", methods=["POST"])

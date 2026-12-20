@@ -1,7 +1,11 @@
 {% extends "base.html" %}
-{% block title %}首页 ClassMate 班级助手{% endblock %}
+{% block title %}首页 {{ site_title }}{% endblock %}
 {% block page_title %}首页{% endblock %}
-{% block page_desc %}{% if class_name %}<p>{{ class_name }}</p>{% else %}<p>账号概览与待处理事项</p>{% endif %}{% endblock %}
+{% block page_desc %}
+{% if student_view %}<p><span>{{ student_view.student_no }}</span> <span>{{ student_view.group_name or "未分组" }}</span></p>
+{% elif class_name %}<p>{{ class_name }}</p>
+{% else %}<p>账号概览与待处理事项</p>{% endif %}
+{% endblock %}
 {% block content %}
 <section class="card account-card">
   <div class="account-head">
@@ -9,7 +13,10 @@
       <h2>{{ display_name }}</h2>
       <div class="account-tags">
         <span>{{ type_label }}</span>
-        {% if subject %}<span>{{ subject }}</span>{% endif %}
+        {% if student_view %}
+        <span>{{ student_view.student_no }}</span>
+        {% if student_view.group_name %}<span>{{ student_view.group_name }}</span>{% endif %}
+        {% elif subject %}<span>{{ subject }}</span>{% endif %}
         {% if role_name %}<span>{{ role_name }}</span>{% endif %}
       </div>
       <div class="account-username">{{ current_account.username }}</div>
@@ -23,6 +30,17 @@
     {% endif %}
   </div>
 </section>
+
+{% if current_account.type == "student" and not student_view %}
+<section class="card">
+  <div class="card-head compact">
+    <div>
+      <h2>未关联学生信息</h2>
+      <p><span>当前学生账号还没有关联在册学生，请联系管理员在账号管理中完成关联</span></p>
+    </div>
+  </div>
+</section>
+{% endif %}
 
 <section class="card">
   <div class="card-head">
@@ -49,7 +67,8 @@
   {% endif %}
 </section>
 
-<section class="stats {% if cards|length == 3 %}stats-3{% elif cards|length == 2 %}stats-2{% endif %}">
+{% if cards %}
+<section class="stats {% if cards|length == 4 %}stats-4{% elif cards|length == 3 %}stats-3{% elif cards|length == 2 %}stats-2{% endif %}">
   {% for card in cards %}
   <a class="stat-card" href="{{ card.href }}">
     <div class="stat-head">{{ card.label }}</div>
@@ -58,8 +77,30 @@
   </a>
   {% endfor %}
 </section>
+{% endif %}
 
-{% if can("rollcall.view") %}
+{% if student_view %}
+<section class="card">
+  <div class="card-head compact">
+    <h2>我的点名记录</h2>
+    <a class="link" href="{{ url_for('student_detail', student_id=student_view.id) }}">查看我的信息</a>
+  </div>
+  {% if my_calls %}
+  <ul class="list">
+    {% for call in my_calls %}
+    <li>
+      <div class="list-main">
+        <div class="list-name">{{ call.called_at }}</div>
+        {% if call.note %}<div class="list-sub"><span>{{ call.note }}</span></div>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">暂无点名记录</div>
+  {% endif %}
+</section>
+{% elif can("rollcall.view") %}
 <section class="card">
   <div class="card-head compact">
     <h2>最近点名</h2>

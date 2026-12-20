@@ -168,8 +168,139 @@ def test_settings_and_system_info(admin_client):
     )
     assert response.status_code == 302
 
+    html = admin_client.get("/").get_data(as_text=True)
+    assert "<title>首页 ClassMate 测试</title>" in html
+    login_html = admin_client.application.test_client().get("/login").get_data(as_text=True)
+    assert "<title>登录 ClassMate 测试</title>" in login_html
+
     response = admin_client.get("/api/students")
     assert len(response.get_json()["data"]["items"]) == 20
+
+
+def test_student_account_link_and_login_view(admin_client, app):
+    with app.app_context():
+        import db
+
+        conn = db.get_db()
+        user_role_id = conn.execute(
+            "SELECT id FROM roles WHERE code = 'user'"
+        ).fetchone()["id"]
+        admin_role_id = conn.execute(
+            "SELECT id FROM roles WHERE code = 'admin'"
+        ).fetchone()["id"]
+
+    add_html = admin_client.get("/manage/accounts/add?type=student").get_data(
+        as_text=True
+    )
+    assert "关联学生" in add_html
+    assert 'data-role-code="user"' in add_html
+
+    response = post_form(
+        admin_client,
+        "/manage/accounts/add",
+        {
+            "username": "stu001",
+            "password": "pass123",
+            "type": "student",
+            "role_id": str(admin_role_id),
+            "student_id": "1",
+        },
+        follow_redirects=True,
+    )
+    assert "学生账号只能分配普通用户角色" in response.get_data(as_text=True)
+
+    response = post_form(
+        admin_client,
+        "/manage/accounts/add",
+        {
+            "username": "stu001",
+            "password": "pass123",
+            "type": "student",
+            "role_id": str(user_role_id),
+            "student_id": "",
+        },
+        follow_redirects=True,
+    )
+    assert "请选择要关联的学生" in response.get_data(as_text=True)
+
+    response = post_form(
+        admin_client,
+        "/manage/accounts/add",
+        {
+            "username": "stu001",
+            "password": "pass123",
+            "type": "student",
+            "role_id": str(user_role_id),
+            "student_id": "1",
+        },
+    )
+    assert response.status_code == 302
+
+    response = post_form(
+        admin_client,
+        "/manage/accounts/add",
+        {
+            "username": "stu002",
+            "password": "pass123",
+            "type": "student",
+            "role_id": str(user_role_id),
+            "student_id": "1",
+        },
+        follow_redirects=True,
+    )
+    assert "该学生已关联其他学生账号" in response.get_data(as_text=True)
+
+    with app.app_context():
+        import db
+
+        conn = db.get_db()
+        account = conn.execute(
+            "SELECT a.id, a.display_name, a.student_id, s.name "
+            "FROM accounts a JOIN students s ON s.id = a.student_id "
+            "WHERE a.username = 'stu001'"
+        ).fetchone()
+        assert account["student_id"] == 1
+        assert account["display_name"] == account["name"]
+        account_id = account["id"]
+
+    detail = admin_client.get("/manage/accounts/%d" % account_id).get_data(
+        as_text=True
+    )
+    assert "关联学生" in detail
+
+    response = post_form(
+        admin_client,
+        "/manage/class/teachers/%d/edit" % account_id,
+        {
+            "display_name": "学生一号",
+            "student_id": "2",
+            "next": "/manage/accounts/%d" % account_id,
+        },
+    )
+    assert response.status_code == 302
+
+    student_client = app.test_client()
+    login(student_client, "stu001", "pass123")
+    html = student_client.get("/").get_data(as_text=True)
+    assert "我的信息" in html
+    assert "我的点名记录" in html
+    assert "被点次数" in html
+    assert "管理中心" not in html
+
+    own_detail = student_client.get("/students/2").get_data(as_text=True)
+    assert "点名情况" in own_detail
+    assert "作业情况" in own_detail
+    assert "成绩情况" in own_detail
+
+    other_detail = student_client.get("/students/1").get_data(as_text=True)
+    assert "基础信息" in other_detail
+    assert "作业情况" not in other_detail
+    assert "成绩情况" not in other_detail
+
+    assert student_client.get("/homework").status_code == 403
+    assert student_client.get("/grades").status_code == 403
+    assert student_client.get("/rollcall").status_code == 403
+    assert student_client.get("/manage").status_code == 403
 
 
 def test_anti_escalation_and_last_super_admin(admin_client, app):

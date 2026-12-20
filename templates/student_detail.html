@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ student.name }} 学生详情 ClassMate 班级助手{% endblock %}
+{% block title %}{{ student.name }} 学生详情 {{ site_title }}{% endblock %}
 {% block page_title %}{{ student.name }}{% endblock %}
 {% block page_desc %}<p><span>{{ student.student_no }}</span> <span>{{ student.group_name }}</span></p>{% endblock %}
 {% block topbar_actions %}
@@ -31,7 +31,9 @@
 <section class="card">
   <div class="card-head compact">
     <h2>点名情况</h2>
+    {% if can("rollcall.view") %}
     <a class="link" href="{{ url_for('rollcall_page') }}">查看全部</a>
+    {% endif %}
   </div>
   <p class="summary-line">累计被点 <b>{{ rollcall_data.called }}</b> 次</p>
   {% if rollcall_data.recent %}
@@ -55,7 +57,9 @@
 <section class="card">
   <div class="card-head compact">
     <h2>作业情况</h2>
+    {% if can("homework.view") %}
     <a class="link" href="{{ url_for('homework_list') }}">查看全部</a>
+    {% endif %}
   </div>
   <div class="info-grid">
     <div class="info-item"><span class="info-label">已交</span><span class="info-value tag success">{{ homework_data.submitted }}</span></div>
@@ -87,7 +91,9 @@
 <section class="card">
   <div class="card-head compact">
     <h2>成绩情况</h2>
+    {% if can("grades.view") %}
     <a class="link" href="{{ url_for('grades_list') }}">查看全部</a>
+    {% endif %}
   </div>
   <div class="info-grid">
     <div class="info-item"><span class="info-label">加权总评</span><span class="info-value">{{ grades_data.total_text }}</span></div>

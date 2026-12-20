@@ -61,6 +61,10 @@ def test_student_management_crud(admin_client):
         follow_redirects=True,
     )
     assert "学号已存在" in response.get_data(as_text=True)
+    total_after_duplicate = admin_client.get(
+        "/api/students?page=1&page_size=10"
+    ).get_json()["data"]["total"]
+    assert total_after_duplicate == 40
 
     response = post_form(
         admin_client,

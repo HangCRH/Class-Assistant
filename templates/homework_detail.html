@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_pager.html" import render_pager %}
-{% block title %}{{ assignment.title }} 作业明细 ClassMate 班级助手{% endblock %}
+{% block title %}{{ assignment.title }} 作业明细 {{ site_title }}{% endblock %}
 {% block page_title %}作业明细{% endblock %}
 {% block page_desc %}<p>{{ assignment.title }}</p>{% endblock %}
 {% block topbar_actions %}

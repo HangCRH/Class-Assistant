@@ -60,6 +60,8 @@ html[data-theme="dark"] {
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body {
   height: 100%;
   margin: 0;
@@ -1033,12 +1035,14 @@ td .empty { padding: 26px 12px; }
 
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   margin: 0 -4px;
   padding: 0 4px;
 }
 
 .table {
   width: 100%;
+  min-width: 640px;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -1531,5 +1535,6 @@ html[data-theme="dark"] .card-details > form {
   .stats-2 { grid-template-columns: 1fr; }
   .student-grid { grid-template-columns: 1fr; }
   .auth-card { padding: 22px; }
-  .actions-cell { white-space: normal; }
+  .card-actions { justify-content: flex-start; }
+  .topbar-actions { gap: 8px; }
 }

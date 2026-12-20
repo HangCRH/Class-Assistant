@@ -96,5 +96,21 @@
   window.addEventListener("hashchange", refreshInpageTabs);
   refreshInpageTabs();
 
+  function placeFlashNearAnchor() {
+    var flashes = document.querySelector(".flashes");
+    if (!flashes || !window.location.hash || window.location.hash.length < 2) {
+      return;
+    }
+    var target = document.getElementById(window.location.hash.slice(1));
+    if (!target) return;
+    if (target.tagName === "SECTION") {
+      target.insertBefore(flashes, target.firstChild);
+    } else {
+      target.parentNode.insertBefore(flashes, target);
+    }
+  }
+
+  placeFlashNearAnchor();
+
   window.ClassMateLayout = { refresh: refreshInpageTabs };
 })();

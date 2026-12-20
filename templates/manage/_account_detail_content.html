@@ -21,6 +21,21 @@
     <div class="info-item"><span class="info-label">账号类型</span><span class="info-value">{{ "老师" if target.type == "teacher" else "学生" }}</span></div>
     {% if target.type == "teacher" %}
     <div class="info-item"><span class="info-label">科目</span><span class="info-value">{{ target.subject or "—" }}</span></div>
+    {% else %}
+    <div class="info-item">
+      <span class="info-label">关联学生</span>
+      <span class="info-value">
+        {% if linked_student %}
+        {% if linked_student.active %}
+        <a class="link-plain" href="{{ url_for('student_detail', student_id=linked_student.id) }}">{{ linked_student.student_no }} {{ linked_student.name }}</a>
+        {% else %}
+        <span class="tag muted">已移出</span> {{ linked_student.student_no }} {{ linked_student.name }}
+        {% endif %}
+        {% else %}
+        <span class="tag warning">未关联</span>
+        {% endif %}
+      </span>
+    </div>
     {% endif %}
     <div class="info-item"><span class="info-label">角色</span><span class="info-value">{{ target.role_name }}</span></div>
     <div class="info-item"><span class="info-label">状态</span><span class="info-value {% if target.active %}tag success{% else %}tag muted{% endif %}">{{ "启用" if target.active else "停用" }}</span></div>
@@ -65,6 +80,15 @@
       </div>
       {% else %}
       <input type="hidden" name="subject" value="{{ target.subject }}">
+      <div class="form-row">
+        <label for="student_id">关联学生</label>
+        <select id="student_id" name="student_id" required>
+          <option value="">请选择在册学生</option>
+          {% for student in linkable_students %}
+          <option value="{{ student.id }}" {% if target.student_id == student.id %}selected{% endif %}>{{ student.student_no }} {{ student.name }}{% if student.group_name %}（{{ student.group_name }}）{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
       {% endif %}
       <div class="form-actions"><button type="submit" class="btn btn-primary">保存资料</button></div>
     </form>

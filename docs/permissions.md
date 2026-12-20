@@ -2,7 +2,7 @@
 
 ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色拥有的权限全部存在数据库里，代码只检查权限键，不写死角色名。
 
-- 账号类型 `type` 回答「这个账号是谁」：`teacher` 教师、`student` 学生（预留）。
+- 账号类型 `type` 回答「这个账号是谁」：`teacher` 教师、`student` 学生（需关联在册学生，只能分配普通用户角色，可登录查看本人信息）。
 - 角色 `role` 回答「这个账号是什么身份」：系统角色或超管自定义的角色。
 - 权限 `permission` 回答「能做什么」：细粒度权限键，决定菜单、按钮和路由访问。
 
@@ -105,7 +105,7 @@ class.view, class.edit
 ### 2.3 账号类型与角色约束
 
 - `type = 'teacher'`：可分配任意有权限分配的角色（受第 6 节限制）。
-- `type = 'student'`：只能分配内置 `user` 角色，用于将来看学生自己的信息。
+- `type = 'student'`：只能分配内置 `user` 角色，且必须关联一名在册且未被其他账号关联的学生；登录后首页展示个人数据，`/students/<本人 id>` 可查看本人点名、作业、成绩区块，查看其他学生仅显示基础信息。
 - 非超级管理员不能创建或分配 `super_admin` 角色的账号，也不能修改、停用、重置超级管理员账号。
 
 ## 3. 数据表结构
@@ -149,11 +149,14 @@ CREATE TABLE IF NOT EXISTS accounts (
     active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     created_at    TEXT    NOT NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_student_id ON accounts(student_id)
+    WHERE student_id IS NOT NULL;
 ```
 
 - 原来的 `accounts.role` 文本列去掉，统一用 `role_id`。
 - `type` 与角色分开存储，不混在一起。
-- `display_name` 为空时页面回退显示 `username`；`subject` 仅教师使用。
+- `display_name` 为空时页面回退显示 `username`（学生账号创建时默认取关联学生姓名）；`subject` 仅教师使用；`student_id` 仅学生账号使用，非空时部分唯一索引保证一名学生最多关联一个账号。
 - `super_admin` 角色可以在 `roles` 表存在，但它的权限不写进 `role_permissions`，由代码直接放行。
 
 ### 3.1 初始化规则
@@ -209,7 +212,7 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `/` 首页 | 已登录（各区块按对应权限显示） |
 | `/manage` 管理中心入口 | 任意一个管理中心权限（`class.view` / `account.view` / `role.view` / `settings.view`） |
 | `/students` 查看名单 | 已登录（基线权限，只读公开） |
-| `/students/<id>` 学生详情 | 已登录（基础信息）；点名区块 `rollcall.view`；作业区块 `homework.view`；成绩区块 `grades.view`；必点系数与编辑入口 `student.edit` / `student.create` |
+| `/students/<id>` 学生详情 | 已登录（基础信息）；本人为学生账号时自动可见点名 / 作业 / 成绩区块；查看其他学生时分别需 `rollcall.view` / `homework.view` / `grades.view`；必点系数与编辑入口 `student.edit` / `student.create` |
 | 班级设置 → 学生管理：添加学生 | `student.create` |
 | 班级设置 → 学生管理：调整必点系数 / 编辑 | `student.edit` |
 | 班级设置 → 学生管理：移出 | `student.delete` |
@@ -287,7 +290,7 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | 操作 | 规则 |
 |---|---|
 | `account.view` 列表范围 | 超管看全部账号；非超管只看「目标角色有效权限 ⊆ 自己权限」的账号，看不到超管账号，也看不到比自己权限更大的角色账号 |
-| `account.create` | 只能创建角色权限 ⊆ 自己权限的账号；`student` 类型只能分配 `user` 角色；非超管不能创建 `super_admin` |
+| `account.create` | 只能创建角色权限 ⊆ 自己权限的账号；`student` 类型只能分配 `user` 角色且必须关联在册且未关联其他账号的学生；非超管不能创建 `super_admin` |
 | `account.edit` | 只能启停、重置密码「可管理账号」；不能停用自己；删除 / 停用最后一个可用超级管理员永远禁止 |
 | `account.assign_role` | 只能把账号分配到权限 ⊆ 自己权限的角色；不能修改自己的角色；非超管不能分配 `super_admin`；目标账号也必须是自己可管理的账号 |
 | 超管账号 | 只有超级管理员可以操作其他超级管理员账号；不能停用、降级或删除最后一个启用的超级管理员 |

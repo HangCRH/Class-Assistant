@@ -42,6 +42,9 @@
     if (accountsRoot && window.ClassMateAccounts) {
       window.ClassMateAccounts.init(accountsRoot);
     }
+    if (window.ClassMateAccountForm) {
+      window.ClassMateAccountForm.initAll(content);
+    }
     if (window.ClassMateLayout) {
       window.ClassMateLayout.refresh();
     }
@@ -95,17 +98,38 @@
           renderLoadError(url, push);
           return;
         }
+        var mainEl = document.querySelector(".main");
+        var savedMainScroll = mainEl ? mainEl.scrollTop : 0;
+        var savedWindowScroll =
+          window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+
         var parsed = new DOMParser().parseFromString(result.html, "text/html");
-        content.textContent = "";
+        var fragment = document.createDocumentFragment();
         Array.prototype.forEach.call(parsed.body.childNodes, function (node) {
-          content.appendChild(document.importNode(node, true));
+          fragment.appendChild(document.importNode(node, true));
         });
+        if (typeof content.replaceChildren === "function") {
+          content.replaceChildren(fragment);
+        } else {
+          content.textContent = "";
+          content.appendChild(fragment);
+        }
         if (push) {
           window.history.pushState({ manage: true }, "", url);
         }
         updateActiveTab(url);
         initWidgets();
         finishProgress();
+
+        function restoreScroll() {
+          if (mainEl) mainEl.scrollTop = savedMainScroll;
+          window.scrollTo(0, savedWindowScroll);
+        }
+        restoreScroll();
+        window.requestAnimationFrame(function () {
+          restoreScroll();
+          window.requestAnimationFrame(restoreScroll);
+        });
       })
       .catch(function () {
         if (mySeq !== seq) return;

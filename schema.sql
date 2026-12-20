@@ -83,6 +83,9 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL DEFAULT ''
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_student_id ON accounts(student_id)
+    WHERE student_id IS NOT NULL;
+
 CREATE INDEX IF NOT EXISTS idx_call_records_student ON call_records(student_id);
 CREATE INDEX IF NOT EXISTS idx_call_records_called_at ON call_records(called_at);
 CREATE INDEX IF NOT EXISTS idx_submissions_student ON submissions(student_id);

@@ -1,3 +1,5 @@
+import sqlite3
+
 from services.paging import like_pattern, page_meta
 
 
@@ -170,10 +172,14 @@ def create_student(conn, form):
     data, error = _validate_student_fields(conn, form, check_no=True)
     if error:
         return False, error
-    conn.execute(
-        "INSERT INTO students (student_no, name, group_name, weight_mult, active) VALUES (?, ?, ?, ?, 1)",
-        (data["student_no"], data["name"], data["group_name"], data["weight_mult"]),
-    )
+    try:
+        conn.execute(
+            "INSERT INTO students (student_no, name, group_name, weight_mult, active) VALUES (?, ?, ?, ?, 1)",
+            (data["student_no"], data["name"], data["group_name"], data["weight_mult"]),
+        )
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return False, "学号已存在"
     conn.commit()
     return True, "学生已添加"
 

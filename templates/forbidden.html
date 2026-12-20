@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}你没有权限查看此页面 ClassMate 班级助手{% endblock %}
+{% block title %}你没有权限查看此页面 {{ site_title }}{% endblock %}
 {% block page_title %}{% if module == "homework" %}作业统计{% elif module == "grades" %}成绩分析{% else %}无法访问{% endif %}{% endblock %}
 {% block content %}
 {% if module == "homework" and can("homework.view") %}{% include "_tabs_homework.html" %}{% endif %}

@@ -1,3 +1,5 @@
+import sqlite3
+
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.common import now_text
@@ -139,7 +141,48 @@ def _role_assignable(conn, actor, role, account_type):
     return True, None
 
 
-def create_account(conn, actor, username, password, account_type, role_id, display_name, subject):
+def list_linkable_students(conn, exclude_account_id=None):
+    rows = conn.execute(
+        "SELECT s.id, s.student_no, s.name, s.group_name "
+        "FROM students s WHERE s.active = 1 AND NOT EXISTS ("
+        "SELECT 1 FROM accounts a WHERE a.student_id = s.id AND a.id != ?"
+        ") ORDER BY s.student_no ASC, s.id ASC",
+        (exclude_account_id or 0,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def _validate_student_link(conn, student_id, exclude_account_id=None):
+    try:
+        student_id = int(student_id)
+    except (TypeError, ValueError):
+        return None, "请选择要关联的学生"
+    student = conn.execute(
+        "SELECT id, student_no, name, group_name, active FROM students WHERE id = ?",
+        (student_id,),
+    ).fetchone()
+    if student is None or not student["active"]:
+        return None, "关联的学生不存在或已移出"
+    linked = conn.execute(
+        "SELECT 1 FROM accounts WHERE student_id = ? AND id != ?",
+        (student_id, exclude_account_id or 0),
+    ).fetchone()
+    if linked is not None:
+        return None, "该学生已关联其他学生账号"
+    return student, None
+
+
+def create_account(
+    conn,
+    actor,
+    username,
+    password,
+    account_type,
+    role_id,
+    display_name,
+    subject,
+    student_id=None,
+):
     username = (username or "").strip()
     display_name = (display_name or "").strip()
     subject = (subject or "").strip()
@@ -165,24 +208,48 @@ def create_account(conn, actor, username, password, account_type, role_id, displ
     allowed, message = _role_assignable(conn, actor, role, account_type)
     if not allowed:
         return False, message
-    conn.execute(
-        "INSERT INTO accounts (username, password_hash, type, role_id, display_name, subject, active, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
-        (
-            username,
-            generate_password_hash(password),
-            account_type,
-            role_id,
-            display_name,
-            subject,
-            now_text(),
-        ),
-    )
+
+    linked_student_id = None
+    if account_type == "student":
+        student, error = _validate_student_link(conn, student_id)
+        if error:
+            return False, error
+        linked_student_id = student["id"]
+        subject = ""
+        if not display_name:
+            display_name = student["name"]
+
+    try:
+        conn.execute(
+            "INSERT INTO accounts "
+            "(username, password_hash, type, role_id, display_name, subject, student_id, active, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
+            (
+                username,
+                generate_password_hash(password),
+                account_type,
+                role_id,
+                display_name,
+                subject,
+                linked_student_id,
+                now_text(),
+            ),
+        )
+    except sqlite3.IntegrityError:
+        return False, "该学生已关联其他学生账号"
     conn.commit()
     return True, "账号已创建"
 
 
-def update_profile(conn, actor, target, display_name, subject):
+def update_profile(
+    conn,
+    actor,
+    target,
+    display_name,
+    subject,
+    student_id=None,
+    update_student_link=False,
+):
     if not can_manage_account(conn, actor, target):
         return False, "不能修改该账号"
     display_name = (display_name or "").strip()
@@ -191,10 +258,27 @@ def update_profile(conn, actor, target, display_name, subject):
         return False, "显示姓名不能超过 50 个字符"
     if len(subject) > 50:
         return False, "科目不能超过 50 个字符"
-    conn.execute(
-        "UPDATE accounts SET display_name = ?, subject = ? WHERE id = ?",
-        (display_name, subject, target["id"]),
-    )
+    new_student_id = target["student_id"]
+    if target["type"] == "student":
+        subject = ""
+        if update_student_link:
+            student, error = _validate_student_link(
+                conn, student_id, exclude_account_id=target["id"]
+            )
+            if error:
+                return False, error
+            new_student_id = student["id"]
+            if not display_name:
+                display_name = student["name"]
+    else:
+        new_student_id = None
+    try:
+        conn.execute(
+            "UPDATE accounts SET display_name = ?, subject = ?, student_id = ? WHERE id = ?",
+            (display_name, subject, new_student_id, target["id"]),
+        )
+    except sqlite3.IntegrityError:
+        return False, "该学生已关联其他学生账号"
     conn.commit()
     return True, "资料已保存"
 
