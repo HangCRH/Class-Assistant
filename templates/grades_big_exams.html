@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}大考管理 {{ site_title }}{% endblock %}
+{% block page_title %}成绩分析{% endblock %}
+{% block page_desc %}<p>新建大考、设置科目范围并按科生成成绩任务</p>{% endblock %}
+{% block content %}
+{% include "_tabs_grades.html" %}
+
+{% if not subjects %}
+<div class="notice warning">还没有科目，请先到「成绩项设置」添加科目后再创建大考。</div>
+{% else %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>新建大考</h2>
+      <p><span>大考是一次考试事件，可以跨多个科目；勾选科目后会自动为每科生成同名成绩任务并计入单科总评</span></p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('grades_big_exam_add') }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="bigExamName">大考名称</label>
+      <input id="bigExamName" name="name" type="text" maxlength="50" required placeholder="例如 期中考试">
+    </div>
+    <div class="form-row">
+      <label for="bigExamDate">考试日期</label>
+      <input id="bigExamDate" name="exam_date" type="date">
+    </div>
+    <div class="form-row form-row-wide">
+      <label for="bigExamDesc">说明</label>
+      <input id="bigExamDesc" name="description" type="text" maxlength="500" placeholder="可选，例如 期中联考">
+    </div>
+    <div class="form-row-wide">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>包含</th><th>科目</th><th>本科权重</th><th>最低分</th><th>满分</th><th>附加分上限</th></tr>
+          </thead>
+          <tbody>
+            {% for subject in subjects %}
+            <tr>
+              <td><input type="checkbox" name="subject_{{ subject.id }}" value="1" aria-label="包含 {{ subject.name }}"></td>
+              <td>{{ subject.name }}</td>
+              <td><input type="number" name="weight_{{ subject.id }}" step="0.01" min="0.01" value="1" aria-label="{{ subject.name }} 权重"></td>
+              <td><input type="number" name="min_score_{{ subject.id }}" step="0.1" min="0" value="0" aria-label="{{ subject.name }} 最低分"></td>
+              <td><input type="number" name="max_score_{{ subject.id }}" step="0.1" min="0.1" value="100" aria-label="{{ subject.name }} 满分"></td>
+              <td><input type="number" name="bonus_max_{{ subject.id }}" step="0.1" min="0" value="0" aria-label="{{ subject.name }} 附加分上限"></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted card-note">创建后为草稿状态；草稿可修改范围与权重，发布后相关科目教师可见并可录入，锁定后只读。</p>
+    </div>
+    <div class="form-actions form-row-wide">
+      <button type="submit" class="btn btn-primary">创建草稿大考</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>大考列表</h2>
+      <p><span>按状态管理发布、锁定、重开与删除</span></p>
+    </div>
+  </div>
+  {% if exams %}
+  {% for exam in exams %}
+  <div class="card" style="margin-bottom: 16px;">
+    <div class="card-head compact">
+      <div>
+        <h2>{{ exam.name }}
+          <span class="tag {% if exam.status == 'published' %}success{% elif exam.status == 'locked' %}muted{% else %}warning{% endif %}">
+            {{ {"draft": "草稿", "published": "已发布", "locked": "已锁定"}.get(exam.status, exam.status) }}
+          </span>
+        </h2>
+        <p>
+          <span>{% if exam.exam_date %}日期 {{ exam.exam_date }}{% else %}未设置日期{% endif %}</span>
+          {% if exam.description %}<span>{{ exam.description }}</span>{% endif %}
+          {% if exam.created_by_name %}<span>创建人 {{ exam.created_by_name }}</span>{% endif %}
+        </p>
+      </div>
+      <div class="card-actions">
+        {% if exam.status == 'draft' %}
+        <form method="post" action="{{ url_for('grades_big_exam_publish', exam_id=exam.id) }}" class="inline-action">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-small btn-primary">发布</button>
+        </form>
+        {% elif exam.status == 'published' %}
+        <form method="post" action="{{ url_for('grades_big_exam_lock', exam_id=exam.id) }}" data-confirm="锁定后所有科目成绩变为只读，确定锁定「{{ exam.name }}」吗？" class="inline-action">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-small">锁定</button>
+        </form>
+        {% elif exam.status == 'locked' %}
+        <form method="post" action="{{ url_for('grades_big_exam_reopen', exam_id=exam.id) }}" data-confirm="重开后相关教师可以继续修改成绩，确定重开「{{ exam.name }}」吗？" class="inline-action">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-small">重开</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('grades_big_exam_delete', exam_id=exam.id) }}" data-confirm="确定删除大考「{{ exam.name }}」吗？各科生成的成绩任务与已有成绩会一并删除，无法恢复。" class="inline-action">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-small btn-danger">删除</button>
+        </form>
+      </div>
+    </div>
+    {% if exam.teacher_warnings %}
+    <div class="notice warning">以下科目暂无任课教师：{{ exam.teacher_warnings|join("、") }}</div>
+    {% endif %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>科目</th><th>权重</th><th>分数范围</th><th>录入进度</th></tr></thead>
+        <tbody>
+          {% for subject in exam.subjects %}
+          <tr>
+            <td>{{ subject.subject_name }}</td>
+            <td>{{ "%g"|format(subject.weight * 100) }}%</td>
+            <td>{{ "%g"|format(subject.min_score) }}–{{ "%g"|format(subject.max_score) }}{% if subject.bonus_max > 0 %} / 附加 {{ "%g"|format(subject.bonus_max) }}{% endif %}</td>
+            <td>
+              {% if subject.item_id is none %}
+              <span class="tag danger">缺少任务</span>
+              {% elif subject.progress.complete %}
+              <span class="tag success">{{ subject.progress.filled }}/{{ subject.progress.active_total }} 已录</span>
+              {% else %}
+              <span class="tag warning">已录 {{ subject.progress.filled }}/{{ subject.progress.active_total }}，待 {{ subject.progress.pending }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if exam.status == 'draft' %}
+    <details style="margin-top: 12px;">
+      <summary class="link">编辑草稿</summary>
+      <form method="post" action="{{ url_for('grades_big_exam_edit', exam_id=exam.id) }}" class="form-grid" style="margin-top: 12px;">
+        {{ csrf_field() }}
+        <div class="form-row">
+          <label for="edit-name-{{ exam.id }}">大考名称</label>
+          <input id="edit-name-{{ exam.id }}" name="name" type="text" maxlength="50" required value="{{ exam.name }}">
+        </div>
+        <div class="form-row">
+          <label for="edit-date-{{ exam.id }}">考试日期</label>
+          <input id="edit-date-{{ exam.id }}" name="exam_date" type="date" value="{{ exam.exam_date }}">
+        </div>
+        <div class="form-row form-row-wide">
+          <label for="edit-desc-{{ exam.id }}">说明</label>
+          <input id="edit-desc-{{ exam.id }}" name="description" type="text" maxlength="500" value="{{ exam.description }}">
+        </div>
+        <div class="form-row-wide">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>包含</th><th>科目</th><th>本科权重</th><th>最低分</th><th>满分</th><th>附加分上限</th></tr></thead>
+              <tbody>
+                {% for subject in subjects %}
+                {% set existing = exam.subjects|selectattr("subject_id", "equalto", subject.id)|list %}
+                {% set spec = existing[0] if existing else none %}
+                <tr>
+                  <td><input type="checkbox" name="subject_{{ subject.id }}" value="1" {% if spec %}checked{% endif %} aria-label="包含 {{ subject.name }}"></td>
+                  <td>{{ subject.name }}</td>
+                  <td><input type="number" name="weight_{{ subject.id }}" step="0.01" min="0.01" value="{{ "%g"|format(spec.weight) if spec else 1 }}" aria-label="{{ subject.name }} 权重"></td>
+                  <td><input type="number" name="min_score_{{ subject.id }}" step="0.1" min="0" value="{{ "%g"|format(spec.min_score) if spec else 0 }}" aria-label="{{ subject.name }} 最低分"></td>
+                  <td><input type="number" name="max_score_{{ subject.id }}" step="0.1" min="0.1" value="{{ "%g"|format(spec.max_score) if spec else 100 }}" aria-label="{{ subject.name }} 满分"></td>
+                  <td><input type="number" name="bonus_max_{{ subject.id }}" step="0.1" min="0" value="{{ "%g"|format(spec.bonus_max) if spec else 0 }}" aria-label="{{ subject.name }} 附加分上限"></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="form-actions form-row-wide">
+          <button type="submit" class="btn btn-primary">保存草稿</button>
+        </div>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% else %}
+  <div class="empty">还没有大考，在上方创建一次跨科或单科考试</div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -127,16 +127,30 @@
     var map = {};
     var groups = [];
     state.items.forEach(function (item) {
-      var key = String(item.tabKey || "");
-      if (!map[key]) {
-        map[key] = {
-          key: key,
-          label: item.tabLabel || key || "未分组",
-          items: [],
-        };
-        groups.push(map[key]);
-      }
-      map[key].items.push(item);
+      var tabDefs =
+        item.tabs && item.tabs.length
+          ? item.tabs
+          : [
+              {
+                key: String(item.tabKey || ""),
+                label: item.tabLabel || item.tabKey || "未分组",
+              },
+            ];
+      var seenKeys = {};
+      tabDefs.forEach(function (def) {
+        var key = String(def.key || "");
+        if (seenKeys[key]) return;
+        seenKeys[key] = true;
+        if (!map[key]) {
+          map[key] = {
+            key: key,
+            label: def.label || key || "未分组",
+            items: [],
+          };
+          groups.push(map[key]);
+        }
+        map[key].items.push(item);
+      });
     });
     state.tabs = [
       { key: "__all__", label: "全部", items: state.items.slice(), isAll: true },
@@ -389,6 +403,14 @@
         sub: item.sub || "",
         tabKey: item.tabKey || "",
         tabLabel: item.tabLabel || item.tabKey || "未分组",
+        tabs: Array.isArray(item.tabs)
+          ? item.tabs.map(function (tab) {
+              return {
+                key: String(tab.key || ""),
+                label: tab.label || tab.key || "未分组",
+              };
+            })
+          : null,
       };
     });
     state.selected = {};

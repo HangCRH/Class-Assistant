@@ -28,6 +28,7 @@ DEFAULT_PERMISSION_IMPLICATIONS = (
     ("homework.export", "homework.view"),
     ("grades.manage", "grades.view"),
     ("grades.record", "grades.view"),
+    ("grades.exam.manage", "grades.view"),
     ("class.edit", "class.view"),
     ("account.create", "account.view"),
     ("account.edit", "account.view"),
@@ -181,18 +182,67 @@ def seed_demo(conn):
             (key, value),
         )
 
-    exams = [
-        ("平时成绩", 0.3, "信息技术"),
-        ("期中考试", 0.3, "信息技术"),
-        ("期末考试", 0.4, "信息技术"),
-    ]
-    exam_ids = []
-    for name, weight, subject in exams:
+    subject_ids = {}
+    for order, subject_name in enumerate(["信息技术", "数学", "语文"], start=1):
         cursor = conn.execute(
-            "INSERT INTO exams (name, weight, subject) VALUES (?, ?, ?)",
-            (name, weight, subject),
+            "INSERT INTO subjects (name, sort_order, created_at) VALUES (?, ?, ?)",
+            (subject_name, order, now_text()),
         )
-        exam_ids.append(cursor.lastrowid)
+        subject_ids[subject_name] = cursor.lastrowid
+
+    exam_cursor = conn.execute(
+        "INSERT INTO exams (name, exam_date, description, status, created_by, created_at, published_at) "
+        "VALUES ('期中考试', ?, '示例大考：信息技术与语文共用同一考试事件', 'published', 1, ?, ?)",
+        (
+            (today - timedelta(days=20)).isoformat(),
+            now_text(),
+            now_text(),
+        ),
+    )
+    big_exam_id = exam_cursor.lastrowid
+    big_exam_specs = [
+        ("信息技术", 0.3, 0),
+        ("语文", 0.6, 0),
+    ]
+    item_ids = []
+    for subject_name, weight, bonus_max in big_exam_specs:
+        subject_id = subject_ids[subject_name]
+        conn.execute(
+            "INSERT INTO exam_subjects "
+            "(exam_id, subject_id, weight, min_score, max_score, bonus_max) "
+            "VALUES (?, ?, ?, 0, 100, ?)",
+            (big_exam_id, subject_id, weight, bonus_max),
+        )
+        cursor = conn.execute(
+            "INSERT INTO grade_items "
+            "(subject_id, exam_id, parent_id, name, tag, weight, min_score, max_score, "
+            "bonus_max, include_in_total, sort_order, created_at) "
+            "VALUES (?, ?, NULL, '期中考试', '', ?, 0, 100, ?, 1, 1, ?)",
+            (subject_id, big_exam_id, weight, bonus_max, now_text()),
+        )
+        item_ids.append(cursor.lastrowid)
+
+    extra_items = [
+        ("信息技术", "平时成绩", "平时", 0.3, 0),
+        ("信息技术", "期末考试", "考试", 0.4, 0),
+        ("语文", "平时作业", "平时", 0.4, 0),
+    ]
+    for subject_name, name, tag, weight, bonus_max in extra_items:
+        cursor = conn.execute(
+            "INSERT INTO grade_items "
+            "(subject_id, exam_id, parent_id, name, tag, weight, min_score, max_score, "
+            "bonus_max, include_in_total, sort_order, created_at) "
+            "VALUES (?, NULL, NULL, ?, ?, ?, 0, 100, ?, 1, 2, ?)",
+            (
+                subject_ids[subject_name],
+                name,
+                tag,
+                weight,
+                bonus_max,
+                now_text(),
+            ),
+        )
+        item_ids.append(cursor.lastrowid)
 
     student_rows = conn.execute(
         "SELECT id FROM students ORDER BY id ASC"
@@ -200,13 +250,24 @@ def seed_demo(conn):
     student_ids = [row["id"] for row in student_rows]
 
     for student_id in student_ids:
-        for exam_id in exam_ids:
-            if rng.random() < 0.06:
+        for item_id in item_ids:
+            roll = rng.random()
+            if roll < 0.06:
+                continue
+            if roll < 0.09:
+                conn.execute(
+                    "INSERT INTO grade_entries "
+                    "(grade_item_id, student_id, score, bonus, status, note, updated_at) "
+                    "VALUES (?, ?, NULL, 0, 'absent', '', ?)",
+                    (item_id, student_id, now_text()),
+                )
                 continue
             score = round(rng.uniform(48, 99), 1)
             conn.execute(
-                "INSERT INTO scores (exam_id, student_id, score) VALUES (?, ?, ?)",
-                (exam_id, student_id, score),
+                "INSERT INTO grade_entries "
+                "(grade_item_id, student_id, score, bonus, status, note, updated_at) "
+                "VALUES (?, ?, ?, 0, 'normal', '', ?)",
+                (item_id, student_id, score, now_text()),
             )
 
     assignments = [

@@ -122,15 +122,15 @@
 - 没有提交记录视为 `missing`；
 - 连续次数 ≥ 2 进入预警名单。
 
-### 7.3 成绩统计
+### 7.3 成绩统计（重构后）
 
-- 有效分 = 分数 + 附加分（计入附加分时）；附加分不封顶，总评可超过 100。
-- 缺考按 0 分计入该成绩项权重；未录入（无记录或分数为空且未缺考）不参与总评，权重分母按参与项重算；旧数据 `score IS NULL` 视为未录入；缺考视为已录入，不计入待录入。
-- 公式：自动模式下所选成绩项 `max_score` 全部相同时用原始加权平均，否则先按 `有效分 / max_score × 100` 归一化到 100 再加权平均；支持强制 `raw` / `normalized` 与 `include_bonus` 开关；默认值存 `settings` 的 `grade_formula_mode`（默认 `auto`）与 `grade_include_bonus`（默认 `1`）。
-- 自定义等级存 `grade_levels` 表（默认 优秀 ≥ 90、良好 ≥ 80、及格 ≥ 60、不及格 < 60），总评从最高等级匹配第一个 `总评 ≥ min_score` 的等级，最高等级无上限，至少保留一个等级。
-- 概览只统计有总评的学生；显示平均分 / 最高分 / 最低分与按各等级动态生成的卡片（人数 + 占比）；分布按自定义等级；不再提供固定及格率 / 优秀率卡片。
-- 总评保留 1 位小数；排名用竞赛排名法（1, 2, 2, 4）。
-- 详细页面规则见 [frontend-pages.md](./frontend-pages.md) 3.9~3.11 节。
+- 数据模型：`subjects`（科目）、`exams`（大考，含 draft / published / locked 状态）、`exam_subjects`（大考科目范围与每科权重 / 分数范围）、`grade_items`（成绩任务与子项，普通任务 `exam_id NULL` + 自由 `tag`，大考任务关联 `exam_id`）、`grade_entries`（任务状态与得分，状态 normal / absent / not_applicable / unset）、`grade_subentries`（子项得分）、`grade_levels`（`subject_id NULL` 为全局默认，非空为按科覆盖）。
+- 单科总评：先检查该科计入总评的任务权重合计是否为 100%；未满 100% 不生成正式总评/等级/排名。单任务得分 = 子项求和（若有子项）或原始分；有效分 = 得分 + 附加分（计入附加分时）；折算百分制 `有效分 / max_score × 100` 后按权重加权，权重分母按参与项重算（缺考按 0 分参与；未录入、不适用不参与）。
+- 考试视图：大考任务分别归属各科；大考总分只在各科均可比较时给出，按各科百分制得分等权平均；缺考计 0，不适用跳过，未录入使总分不可用。
+- 全科汇总：只有权重合计为 100% 的科目参与；各科单科总评（百分制）等权合成；某科缺总评时标记「缺 N 科」且不参与全科排名。
+- 自定义等级：全局默认（默认 优秀 ≥ 90、良好 ≥ 80、及格 ≥ 60、不及格 < 60）+ 科目覆盖；按最高分降序匹配第一个 `总评 ≥ min_score` 的等级。
+- 总评保留 1 位小数；排名用竞赛排名法（1, 2, 2, 4）；概览/分布按自定义等级动态生成。
+- 详细页面规则见 [frontend-pages.md](./frontend-pages.md) 3.9~3.14 节；接口见 [api.md](./api.md) 9.1。
 
 ## 8. 前端细节
 
@@ -160,3 +160,13 @@
 - 作业与成绩项增加 `subject` 字段；`db.apply_schema()` 通过 `_ensure_column()` 自动为旧数据库补列。新增 / 编辑作业与成绩项默认固定为当前账号 `accounts.subject`，分别由 `homework.subject.other` / `grades.subject.other` 允许操作其他科目；该限制覆盖所有写操作（含修改科目、删除、录入提交状态 / 成绩），账号未设置科目且无对应权限时不能写入。成绩项同科目下重名校验，并改为按科目分别提示权重合计。
 - 成绩页筛选已改为多选成绩项 / 学生（`exams`、`students` 查询参数），不再使用 `subject` / `group` / `exam` 单选筛选；作业与成绩页面共用 `multiselect.js` + `filters.js`，对话框分页读取个性化每页条数，取消丢弃修改、跨页保留选择；选择对话框标签页最前为「全部」（列出全部项目并可搜索），筛选栏本身仍不提供「全部」按钮。
 - 清理已移除的旧权限键（`homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit`）在权限初始化流程中执行，同时删除其在 `role_permissions` 与 `permission_implications` 中的记录；之后仍按既有规则只补齐缺失项、不重写有效配置。
+
+## 10. 成绩模块结构重构（已落地）
+
+- 新增 `services/gradebook.py`（取代旧 `services/stats.py`）集中处理科目、大考、任务/子项、任务式录入、等级、单科/考试/全科统计。
+- `db.apply_schema()` 自动迁移旧库：将旧 `exams` 重命名为 `exams_legacy`、`scores` 重命名为 `scores_legacy`，创建新表后把旧成绩项导入 `grade_items`（`exam_id NULL`）、旧成绩导入 `grade_entries`（`absent=1` → `absent`，其余有分数 → `normal`，空分数跳过/未录入），旧等级迁移为全局默认等级（`subject_id NULL`）；科目从旧成绩项与教师账号科目自动补齐。
+- 大考任务由 `exams` + `exam_subjects` 管理，创建时为每科自动生成同名顶层 `grade_items`；发布后教师可见可录入，锁定只读，管理员可重开或删除（级联删除任务与成绩）。`grades.exam.manage` 为新增权限，默认授予系统 `admin` 角色并隐含 `grades.view`。
+- 路由：`grades_routes.py` 注册 `/grades`（三种视图）、`/grades/edit`（任务列表）、`/grades/edit/<task_id>`（单任务录入）、`/grades/big-exams*`（大考管理）、`/grades/exams`（成绩项/子项/科目/等级/计分设置）；旧 `/grades/exams/<id>/edit|delete` 与平铺录入已下线。
+- 多选筛选：`multiselect.js` 支持条目带 `tabs` 数组，`/grades?view=exam` 的大考筛选弹窗按科目分组时，跨科大考会出现在其覆盖的每个科目页签下（并保留「全部」页签与搜索）；成绩统计按科目视图使用任务多选（`tasks`），按考试视图使用大考多选（`exams`），全科汇总/各视图均支持学生多选（`students`）。
+- 演示数据：`seed.py` 生成科目（信息技术 / 数学 / 语文）、已发布大考「期中考试」（信息技术 / 语文）以及配套普通任务（权重按科目合计 100%）；旧演示账号与作业、点名数据保留。
+- 未提供生产迁移脚本；应用启动时自动迁移旧库。`demo.db` 未修改，验证使用临时数据库副本。

@@ -19,9 +19,10 @@ PERMISSION_CATALOG = [
     {"key": "homework.export", "name": "导出预警", "group_name": "作业统计", "description": "下载预警名单 CSV，隐含 homework.view"},
 
     {"key": "grades.view", "name": "查看成绩", "group_name": "成绩分析", "description": "查看成绩表、总评、排名、统计与等级分布"},
-    {"key": "grades.manage", "name": "管理成绩项", "group_name": "成绩分析", "description": "新增、修改、删除成绩项及科目，设置权重、最低分、满分、附加分上限，配置等级与默认计分公式，隐含 grades.view"},
-    {"key": "grades.record", "name": "录入成绩", "group_name": "成绩分析", "description": "录入、修改分数、附加分与缺考状态，隐含 grades.view"},
-    {"key": "grades.subject.other", "name": "操作其他科目成绩项", "group_name": "成绩分析", "description": "新增、修改、删除其他科目的成绩项，或录入其他科目成绩、修改其科目"},
+    {"key": "grades.manage", "name": "管理成绩项", "group_name": "成绩分析", "description": "管理本科目的成绩项、子项与等级，设置权重、分数范围与附加分上限，隐含 grades.view"},
+    {"key": "grades.record", "name": "录入成绩", "group_name": "成绩分析", "description": "录入、修改分数、附加分、缺考与不适用状态，隐含 grades.view"},
+    {"key": "grades.exam.manage", "name": "管理大考", "group_name": "成绩分析", "description": "新建、编辑、发布、锁定、重开与删除大考，设置大考科目范围与各科满分权重，隐含 grades.view"},
+    {"key": "grades.subject.other", "name": "操作其他科目成绩项", "group_name": "成绩分析", "description": "管理其他科目的成绩项、大考任务，或录入其他科目成绩"},
 
     {"key": "class.view", "name": "查看班级设置", "group_name": "班级设置", "description": "查看班级信息、学生管理、教师管理入口"},
     {"key": "class.edit", "name": "修改班级信息", "group_name": "班级设置", "description": "保存班级名称、学年学期等，隐含 class.view"},
@@ -52,7 +53,8 @@ SYSTEM_ROLE_DEFAULTS = {
         "rollcall.view", "rollcall.use",
         "homework.view", "homework.manage", "homework.record",
         "homework.subject.other", "homework.export",
-        "grades.view", "grades.manage", "grades.record", "grades.subject.other",
+        "grades.view", "grades.manage", "grades.record", "grades.exam.manage",
+        "grades.subject.other",
         "class.view", "class.edit",
     ],
     "user": [],

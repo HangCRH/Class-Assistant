@@ -154,6 +154,21 @@ def list_linkable_students(conn, exclude_account_id=None):
     return [dict(row) for row in rows]
 
 
+def _ensure_subject_row(conn, subject):
+    subject = (subject or "").strip()
+    if not subject:
+        return
+    if conn.execute("SELECT 1 FROM subjects WHERE name = ?", (subject,)).fetchone():
+        return
+    max_order = conn.execute(
+        "SELECT COALESCE(MAX(sort_order), 0) AS mx FROM subjects"
+    ).fetchone()["mx"]
+    conn.execute(
+        "INSERT INTO subjects (name, sort_order, created_at) VALUES (?, ?, ?)",
+        (subject, int(max_order) + 1, now_text()),
+    )
+
+
 def _account_integrity_message(exc, default):
     detail = str(exc).lower()
     if "username" in detail:
@@ -225,6 +240,8 @@ def create_account(
         subject = ""
 
     try:
+        if account_type == "teacher":
+            _ensure_subject_row(conn, subject)
         conn.execute(
             "INSERT INTO accounts "
             "(username, password_hash, type, role_id, subject, student_id, active, created_at) "
@@ -272,6 +289,8 @@ def update_profile(
     else:
         new_student_id = None
     try:
+        if target["type"] == "teacher":
+            _ensure_subject_row(conn, subject)
         conn.execute(
             "UPDATE accounts SET subject = ?, student_id = ? WHERE id = ?",
             (subject, new_student_id, target["id"]),

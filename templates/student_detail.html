@@ -98,21 +98,37 @@
     {% endif %}
   </div>
   <div class="info-grid">
-    <div class="info-item"><span class="info-label">加权总评</span><span class="info-value">{{ grades_data.total_text }}</span></div>
-    <div class="info-item"><span class="info-label">班级排名</span><span class="info-value">{{ grades_data.rank_text }}</span></div>
+    <div class="info-item"><span class="info-label">全科总评</span><span class="info-value">{{ grades_data.total_text }}</span></div>
+    <div class="info-item"><span class="info-label">全科排名</span><span class="info-value">{{ grades_data.rank_text }}</span></div>
+    <div class="info-item"><span class="info-label">全科等级</span><span class="info-value">{{ grades_data.level }}</span></div>
   </div>
   {% if grades_data.has_exams %}
+  {% for subject in grades_data.subjects %}
+  <div class="card-head compact section-gap">
+    <div>
+      <h3>{{ subject.subject }}
+        {% if subject.official_ready %}
+        <span class="tag">{{ subject.total_text }} 分</span>
+        <span class="tag">排名 {{ subject.rank_text }}</span>
+        <span class="tag">{{ subject.level }}</span>
+        {% else %}
+        <span class="tag warning">权重 {{ "%g"|format(subject.weight_total * 100) }}%，暂未生成正式总评</span>
+        {% endif %}
+      </h3>
+    </div>
+  </div>
   <ul class="list">
-    {% for item in grades_data["items"] %}
+    {% for item in subject["items"] %}
     <li>
       <div class="list-main">
-        <div class="list-name">{{ item.exam_name }}</div>
-        <div class="list-sub">{% if item.subject %}<span class="tag">{{ item.subject }}</span>{% endif %}<span>权重 {{ "%g"|format(item.weight * 100) }}%</span></div>
+        <div class="list-name">{{ item.name }}</div>
+        <div class="list-sub">{% if item.exam_name and item.exam_name != item.name %}<span class="tag">{{ item.exam_name }}</span>{% endif %}<span>权重 {{ "%g"|format(item.weight * 100) }}%</span></div>
       </div>
-      <span class="list-value">{{ item.score_text }}</span>
+      <span class="list-value">{{ item.score_text }}{% if item.status == 'normal' and item.bonus_text != "—" %} <span class="muted">+{{ item.bonus_text }}</span>{% endif %}</span>
     </li>
     {% endfor %}
   </ul>
+  {% endfor %}
   {% else %}
   <div class="empty">还没有成绩项</div>
   {% endif %}

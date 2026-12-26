@@ -71,30 +71,76 @@ CREATE TABLE IF NOT EXISTS submissions (
     UNIQUE (assignment_id, student_id)
 );
 
-CREATE TABLE IF NOT EXISTS exams (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    name      TEXT    NOT NULL,
-    weight    REAL    NOT NULL DEFAULT 0,
-    subject   TEXT    NOT NULL DEFAULT '',
-    min_score REAL    NOT NULL DEFAULT 0,
-    max_score REAL    NOT NULL DEFAULT 100,
-    bonus_max REAL    NOT NULL DEFAULT 0
+CREATE TABLE IF NOT EXISTS subjects (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL UNIQUE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT    NOT NULL DEFAULT ''
 );
 
-CREATE TABLE IF NOT EXISTS scores (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE IF NOT EXISTS exams (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    name         TEXT    NOT NULL,
+    exam_date    TEXT    NOT NULL DEFAULT '',
+    description  TEXT    NOT NULL DEFAULT '',
+    status       TEXT    NOT NULL DEFAULT 'draft'
+                 CHECK (status IN ('draft', 'published', 'locked')),
+    created_by   INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    created_at   TEXT    NOT NULL DEFAULT '',
+    published_at TEXT    NOT NULL DEFAULT '',
+    locked_at    TEXT    NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS exam_subjects (
     exam_id    INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+    subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+    weight     REAL    NOT NULL DEFAULT 1,
+    min_score  REAL    NOT NULL DEFAULT 0,
+    max_score  REAL    NOT NULL DEFAULT 100,
+    bonus_max  REAL    NOT NULL DEFAULT 0,
+    PRIMARY KEY (exam_id, subject_id)
+);
+
+CREATE TABLE IF NOT EXISTS grade_items (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id      INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+    exam_id         INTEGER REFERENCES exams(id) ON DELETE CASCADE,
+    parent_id       INTEGER REFERENCES grade_items(id) ON DELETE CASCADE,
+    name            TEXT    NOT NULL,
+    tag             TEXT    NOT NULL DEFAULT '',
+    weight          REAL    NOT NULL DEFAULT 0,
+    min_score       REAL    NOT NULL DEFAULT 0,
+    max_score       REAL    NOT NULL DEFAULT 100,
+    bonus_max       REAL    NOT NULL DEFAULT 0,
+    include_in_total INTEGER NOT NULL DEFAULT 1 CHECK (include_in_total IN (0, 1)),
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT    NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS grade_entries (
+    grade_item_id INTEGER NOT NULL REFERENCES grade_items(id) ON DELETE CASCADE,
+    student_id    INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    score         REAL,
+    bonus         REAL    NOT NULL DEFAULT 0,
+    status        TEXT    NOT NULL DEFAULT 'unset'
+                  CHECK (status IN ('normal', 'absent', 'not_applicable', 'unset')),
+    note          TEXT    NOT NULL DEFAULT '',
+    updated_at    TEXT    NOT NULL DEFAULT '',
+    PRIMARY KEY (grade_item_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS grade_subentries (
+    subitem_id INTEGER NOT NULL REFERENCES grade_items(id) ON DELETE CASCADE,
     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
     score      REAL,
-    absent     INTEGER NOT NULL DEFAULT 0,
-    bonus      REAL    NOT NULL DEFAULT 0,
-    UNIQUE (exam_id, student_id)
+    PRIMARY KEY (subitem_id, student_id)
 );
 
 CREATE TABLE IF NOT EXISTS grade_levels (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    name      TEXT NOT NULL UNIQUE,
-    min_score REAL NOT NULL UNIQUE
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id INTEGER REFERENCES subjects(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    min_score  REAL NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -108,4 +154,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_student_id ON accounts(student_id
 CREATE INDEX IF NOT EXISTS idx_call_records_student ON call_records(student_id);
 CREATE INDEX IF NOT EXISTS idx_call_records_called_at ON call_records(called_at);
 CREATE INDEX IF NOT EXISTS idx_submissions_student ON submissions(student_id);
-CREATE INDEX IF NOT EXISTS idx_scores_student ON scores(student_id);
+CREATE INDEX IF NOT EXISTS idx_grade_items_subject ON grade_items(subject_id);
+CREATE INDEX IF NOT EXISTS idx_grade_items_exam ON grade_items(exam_id);
+CREATE INDEX IF NOT EXISTS idx_grade_items_parent ON grade_items(parent_id);
+CREATE INDEX IF NOT EXISTS idx_grade_entries_student ON grade_entries(student_id);
+CREATE INDEX IF NOT EXISTS idx_grade_subentries_student ON grade_subentries(student_id);
+CREATE INDEX IF NOT EXISTS idx_grade_levels_subject ON grade_levels(subject_id);

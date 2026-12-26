@@ -529,14 +529,22 @@ def like_pattern(text):
 | `POST /homework/<id>/delete` | 删除作业并级联删除提交记录（需确认，非本人任教学科还需 `homework.subject.other`） | `homework.manage` |
 | `POST /homework/<id>/save` | 保存提交情况（支持 `submitted` / `late` / `missing` / `exempt`；非本人任教学科还需 `homework.subject.other`） | `homework.record` |
 | `GET /homework/export.csv` | 导出未交预警 CSV，URL 携带当前选中的作业与学生 | `homework.export` |
-| `GET/POST /grades/exams` | 成绩项设置页 / 新增成绩项（非本人任教学科还需 `grades.subject.other`） | `grades.manage` |
-| `POST /grades/exams/<id>/edit` | 编辑成绩项字段（名称 / 科目 / 权重 / 最低分 / 满分 / 附加分上限；改科目或非本人科目还需 `grades.subject.other`） | `grades.manage` |
-| `POST /grades/exams/<id>/delete` | 删除成绩项并级联删除成绩（需确认；非本人科目还需 `grades.subject.other`） | `grades.manage` |
-| `POST /grades/config` | 保存默认计分公式设置（`formula_mode`、`include_bonus`） | `grades.manage` |
-| `POST /grades/levels/add` | 新增成绩等级 | `grades.manage` |
-| `POST /grades/levels/<id>/edit` | 修改成绩等级（名称 / 最低分） | `grades.manage` |
-| `POST /grades/levels/<id>/delete` | 删除成绩等级（至少保留一个等级） | `grades.manage` |
-| `GET/POST /grades/edit` | 录入 / 保存成绩（查询参数 `exams`、`students`；保存提交 `score_*` / `bonus_*` / `absent_*` 字段；非本人任教学科还需 `grades.subject.other`） | `grades.record` |
+| `GET/POST /grades/exams` | 成绩项设置页 / 新增普通成绩任务（按当前科目；非本人任教学科还需 `grades.subject.other`） | `grades.manage` |
+| `POST /grades/items/<id>/edit` | 编辑普通成绩任务（名称 / 分类标签 / 权重 / 分数范围 / 附加分；大考任务不可用） | `grades.manage` |
+| `POST /grades/items/<id>/delete` | 删除普通成绩任务并级联删除成绩（大考任务不可用） | `grades.manage` |
+| `POST /grades/items/<id>/subitems/add` | 为任务添加子项（已有成绩不可拆分；大考发布/锁定后不可改） | `grades.manage` |
+| `POST /grades/subitems/<id>/edit` | 编辑子项名称 / 最低分 / 满分（自动同步任务满分与最低分为子项合计） | `grades.manage` |
+| `POST /grades/subitems/<id>/delete` | 删除子项（已有成绩不可删除） | `grades.manage` |
+| `POST /grades/subjects/add` / `<id>/edit` / `<id>/delete` | 添加 / 重命名 / 删除科目（有成绩项或在大考范围内不可删除） | `grades.manage` + `grades.subject.other` 或 `grades.exam.manage` |
+| `GET /grades/big-exams` | 大考管理页（列表、新建表单、草稿编辑、发布 / 锁定 / 重开 / 删除） | `grades.exam.manage` |
+| `POST /grades/big-exams/add` / `<id>/edit` | 新建 / 编辑草稿大考（名称、日期、说明、科目范围与各科权重 / 分数范围 / 附加分，自动生成各科同名任务） | `grades.exam.manage` |
+| `POST /grades/big-exams/<id>/publish` / `lock` / `reopen` / `delete` | 发布 / 锁定 / 重开 / 删除大考（删除会级联清除各科任务与成绩） | `grades.exam.manage` |
+| `POST /grades/config` | 保存计分设置（`include_bonus`；保留 `formula_mode` 兼容字段，现统一按百分制折算加权） | `grades.manage` |
+| `POST /grades/levels/add` | 新增等级（`scope_subject_id` 为空=全局默认，非空=科目覆盖） | `grades.manage` |
+| `POST /grades/levels/<id>/edit` | 修改等级名称 / 最低分（范围保持不变） | `grades.manage` |
+| `POST /grades/levels/<id>/delete` | 删除等级（全局至少保留一个；科目覆盖删空后继承全局） | `grades.manage` |
+| `GET /grades/edit` | 任务列表（当前科目；大考任务按大考分组、普通任务按分类标签分组，大考需已发布） | `grades.record` |
+| `GET/POST /grades/edit/<task_id>` | 单任务录入 / 保存（查询参数 `students`、`page`；保存提交 `status_<student_id>`、`score_*`、`bonus_*`、`sub_<student_id>_<subitem_id>`；大考锁定只读） | `grades.record`；非本人任教学科还需 `grades.subject.other` |
 | `GET/POST /manage/accounts/add` | 添加账号 | `account.create` |
 | `POST /manage/accounts/<id>/reset` | 重置密码 | `account.edit` |
 | `POST /manage/accounts/<id>/toggle` | 启用 / 停用账号 | `account.edit` |
@@ -567,13 +575,14 @@ def like_pattern(text):
 
 | 路由 | 查询参数 | 说明 |
 |---|---|---|
-| `GET /grades` | `exams`、`students`、`mode`、`bonus`、`page` | `exams` / `students` 为多选 id 列表（重复参数）；缺省表示默认全选，显式空值表示不选任何项；`mode` 取 `auto` / `raw` / `normalized`；`bonus` 取 `1` / `0`；筛选应用后重置到第 1 页 |
-| `GET /grades/edit` | `exams`、`students`、`page` | 同上，多选成绩项与学生；缺省全选，显式空值表示不选 |
+| `GET /grades` | `view`、`subject`、`tasks`、`exams`、`students`、`bonus`、`page` | `view` 取 `subject`（按科目，默认本人学科）/ `exam`（按考试）/ `all`（全科汇总）；`subject` 为科目 id；`tasks` 为当前科目任务 id 列表；`exams` 为大考 id 列表（多选弹窗按科目页签展示，跨科大考会出现在其覆盖的每个科目页签）；`students` 为学生 id 列表；`bonus` 取 `1` / `0`；缺省全选，显式空值表示不选；应用筛选重置到第 1 页 |
+| `GET /grades/edit` | `subject` | 当前科目 id；教师默认本人任教学科，有 `grades.subject.other` 可切换 |
+| `GET /grades/edit/<task_id>` | `students`、`page` | 多选学生分页；缺省全选，显式空值表示不选 |
 | `GET /homework` | 多选作业 / 学生、状态多选、`page` | 查询参数携带当前多选范围与状态，用于刷新与后退保持 |
 | `GET /homework/<id>` | 多选学生、状态多选、`page` | 作业详情绑定单个作业，通过作业选择器切换到其他 `/homework/<id>` |
 | `GET /homework/export.csv` | 多选作业 / 学生 | URL 携带当前选中范围，CSV 内容与文件名仍包含班级信息 |
 
-作业列表与成绩项列表返回的 `subject` 为科目标签（历史空值显示「未分科」）。
+作业列表仍按文本 `subject` 返回科目标签（历史空值显示「未分科」）；成绩模块已改为科目实体 + 成绩任务（`grade_items`）+ 大考（`exams` / `exam_subjects`）+ 成绩条目（`grade_entries` / `grade_subentries`），单科总评按任务百分制折算后加权，全科汇总按学科等权合成。
 
 写操作如果走 JSON 接口，需要考虑 CSRF 防护与更明确的请求校验。
 

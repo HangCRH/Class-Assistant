@@ -30,10 +30,11 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 | 作业统计 | `homework.record` | 录入提交状态 | 录入已交 / 迟交 / 未交 / 无需提交，隐含 `homework.view` |
 | 作业统计 | `homework.subject.other` | 操作其他科目作业 | 新增 / 修改 / 删除其他科目作业、修改科目、录入其他科目提交状态 |
 | 作业统计 | `homework.export` | 导出预警 | 下载预警名单 CSV，隐含 `homework.view` |
-| 成绩分析 | `grades.view` | 查看成绩 | 查看成绩表、总评、排名、统计与分布 |
-| 成绩分析 | `grades.manage` | 管理成绩项 | 新增 / 修改 / 删除成绩项，配置权重 / 最低分 / 满分 / 附加分上限、等级配置与默认计分公式，隐含 `grades.view` |
-| 成绩分析 | `grades.record` | 录入成绩 | 录入分数 / 附加分 / 缺考 / 未录入，隐含 `grades.view` |
-| 成绩分析 | `grades.subject.other` | 操作其他科目成绩项 | 新增 / 修改 / 删除其他科目成绩项、修改科目、录入其他科目成绩 |
+| 成绩分析 | `grades.view` | 查看成绩 | 查看按科目 / 按考试 / 全科汇总成绩、总评、排名、统计与分布 |
+| 成绩分析 | `grades.manage` | 管理成绩项 | 管理本科目成绩任务、子项、分类标签、权重 / 分数范围 / 附加分、等级与计分设置，隐含 `grades.view` |
+| 成绩分析 | `grades.record` | 录入成绩 | 按任务录入分数 / 子项 / 附加分与正常 / 缺考 / 不适用 / 未录入状态，隐含 `grades.view` |
+| 成绩分析 | `grades.exam.manage` | 管理大考 | 新建 / 编辑 / 发布 / 锁定 / 重开 / 删除大考与科目范围，隐含 `grades.view` |
+| 成绩分析 | `grades.subject.other` | 操作其他科目成绩项 | 管理其他科目的成绩任务、大考任务，录入其他科目成绩 |
 | 班级设置 | `class.view` | 查看班级设置 | 查看班级信息、学生管理、教师管理入口；拥有任一 `student.*` 权限时也可进入学生管理 |
 | 班级设置 | `class.edit` | 修改班级信息 | 保存班级名称、学年学期、学校、备注，隐含 `class.view` |
 | 账号管理 | `account.view` | 查看账号 | 查看账号列表 |
@@ -58,7 +59,7 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 |---|---|
 | `rollcall.use` | `rollcall.view` |
 | `homework.manage` / `homework.record` / `homework.export` | `homework.view` |
-| `grades.manage` / `grades.record` | `grades.view` |
+| `grades.manage` / `grades.record` / `grades.exam.manage` | `grades.view` |
 | `class.edit` | `class.view` |
 | `account.create` / `account.edit` / `account.assign_role` | `account.view` |
 | `role.create` / `role.edit` / `role.grant` / `role.delete` | `role.view` |
@@ -236,9 +237,10 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `/homework/add` 添加作业、`/homework/<id>/edit` 编辑作业、`/homework/<id>/delete` 删除作业 | `homework.manage`；非本人任教学科还需 `homework.subject.other` |
 | 保存提交状态 | `homework.record`；非本人任教学科还需 `homework.subject.other` |
 | 导出预警 CSV | `homework.export` |
-| `/grades` 查看 | `grades.view` |
-| `/grades/edit` 录入成绩 | `grades.record`；非本人任教学科还需 `grades.subject.other` |
-| `/grades/exams` 成绩项设置（含新增 / 修改 / 删除成绩项、等级配置、默认计分公式） | `grades.manage`；非本人任教学科还需 `grades.subject.other` |
+| `/grades` 查看（按科目 / 按考试 / 全科汇总） | `grades.view` |
+| `/grades/edit` 任务列表与 `/grades/edit/<task_id>` 单任务录入 | `grades.record`；非本人任教学科还需 `grades.subject.other` |
+| `/grades/big-exams` 大考管理（新建 / 编辑 / 发布 / 锁定 / 重开 / 删除） | `grades.exam.manage` |
+| `/grades/exams` 成绩项设置（普通任务、子项、科目、等级、计分设置） | `grades.manage`；非本人任教学科还需 `grades.subject.other`；科目增删改还需 `grades.subject.other` 或 `grades.exam.manage` |
 | `/manage/class` 查看班级设置 / 学生管理 | `class.view` 或任一 `student.*`；`class.view` 显示班级信息与教师管理，学生管理操作按对应 `student.*` 权限 |
 | 保存班级信息 | `class.edit` |
 | `/manage/accounts` 查看 | `account.view`（按第 6 节可见范围过滤） |
@@ -265,6 +267,7 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | 添加作业 | `can("homework.manage")` |
 | 成绩统计 | `can("grades.view")` |
 | 录入成绩 | `can("grades.record")` |
+| 大考管理 | `can("grades.exam.manage")` |
 | 成绩项设置 | `can("grades.manage")` |
 
 `homework.subject.other` / `grades.subject.other` 约束**所有写操作**，不只是新增：没有该权限时，新增 / 修改 / 删除、修改科目、录入提交状态或成绩都只能作用于科目等于账号本人任教学科的条目；账号未设置任教学科（科目为空）时不能写入任何科目；有该权限时可操作任意科目。

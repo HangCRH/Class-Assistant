@@ -60,11 +60,26 @@
   function examItems(data) {
     return (data.exams || []).map(function (exam) {
       var subject = exam.subject || "未分科";
+      var tabs = Array.isArray(exam.tabs) && exam.tabs.length ? exam.tabs : null;
       return {
         id: exam.id,
-        label: exam.name,
-        sub: exam.label || subject,
+        label: exam.label || exam.name || String(exam.id),
+        sub: exam.sub || exam.label || subject,
+        tabs: tabs,
         tabKey: subject,
+        tabLabel: subject,
+      };
+    });
+  }
+
+  function taskItems(data) {
+    return (data.tasks || []).map(function (task) {
+      var subject = task.tabLabel || "未分科";
+      return {
+        id: task.id,
+        label: task.label || task.name || String(task.id),
+        sub: task.sub || "",
+        tabKey: task.tabKey || subject,
         tabLabel: subject,
       };
     });
@@ -105,32 +120,50 @@
     var data = readData("gradesFilterData");
     var bar = document.getElementById("gradesFilterBar");
     if (!data || !bar) return;
-    var examList = examItems(data);
     var students = studentItems(data);
-    var allExamIds = (data.exams || []).map(function (item) {
-      return String(item.id);
-    });
     var allStudentIds = (data.students || []).map(function (item) {
       return String(item.id);
     });
 
-    bindOpenButton("#gradesFilterBar [data-filter-open='exams']", function () {
-      var selected = (data.selected_exam_ids || []).map(String);
-      window.ClassMateMultiSelect.open({
-        title: "选择考试",
-        items: examList,
-        selected: selected,
-        pageSize: pageSize(),
-        tabSelectLabel: "选中本科目全部",
-        onApply: function (ids) {
-          updateListParam(
-            "exams",
-            ids.map(String),
-            allExamIds
-          );
-        },
+    if (data.tasks) {
+      var tasks = taskItems(data);
+      var allTaskIds = (data.tasks || []).map(function (item) {
+        return String(item.id);
       });
-    });
+      bindOpenButton("#gradesFilterBar [data-filter-open='tasks']", function () {
+        var selected = (data.selected_task_ids || []).map(String);
+        window.ClassMateMultiSelect.open({
+          title: "选择任务",
+          items: tasks,
+          selected: selected,
+          pageSize: pageSize(),
+          tabSelectLabel: "选中当前分组全部",
+          onApply: function (ids) {
+            updateListParam("tasks", ids.map(String), allTaskIds);
+          },
+        });
+      });
+    }
+
+    if (data.exams) {
+      var exams = examItems(data);
+      var allExamIds = (data.exams || []).map(function (item) {
+        return String(item.id);
+      });
+      bindOpenButton("#gradesFilterBar [data-filter-open='exams']", function () {
+        var selected = (data.selected_exam_ids || []).map(String);
+        window.ClassMateMultiSelect.open({
+          title: "选择大考",
+          items: exams,
+          selected: selected,
+          pageSize: pageSize(),
+          tabSelectLabel: "选中当前科目页签全部",
+          onApply: function (ids) {
+            updateListParam("exams", ids.map(String), allExamIds);
+          },
+        });
+      });
+    }
 
     bindOpenButton("#gradesFilterBar [data-filter-open='students']", function () {
       var selected = (data.selected_student_ids || []).map(String);
@@ -163,6 +196,30 @@
         navigate({ bonus: bonusCheck.checked ? "1" : "0" });
       });
     }
+  }
+
+  function initGradesTaskEdit() {
+    var data = readData("gradesTaskFilterData");
+    var bar = document.getElementById("gradesTaskFilterBar");
+    if (!data || !bar) return;
+    var students = studentItems(data);
+    var allStudentIds = (data.students || []).map(function (item) {
+      return String(item.id);
+    });
+    bindOpenButton("#gradesTaskFilterBar [data-filter-open='students']", function () {
+      var selected = (data.selected_student_ids || []).map(String);
+      window.ClassMateMultiSelect.open({
+        title: "选择学生",
+        items: students,
+        selected: selected,
+        pageSize: pageSize(),
+        searchable: true,
+        tabSelectLabel: "选中本组全部",
+        onApply: function (ids) {
+          updateListParam("students", ids.map(String), allStudentIds);
+        },
+      });
+    });
   }
 
   function initGradesEdit() {
@@ -348,6 +405,7 @@
   document.addEventListener("DOMContentLoaded", function () {
     initGradesList();
     initGradesEdit();
+    initGradesTaskEdit();
     initHomeworkList();
     initHomeworkDetail();
   });

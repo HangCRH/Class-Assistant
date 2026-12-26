@@ -2,146 +2,342 @@
 {% from "_pager.html" import render_pager %}
 {% block title %}成绩分析 {{ site_title }}{% endblock %}
 {% block page_title %}成绩分析{% endblock %}
-{% block page_desc %}<p>按所选考试与学生统计总评、等级与分布</p>{% endblock %}
+{% block page_desc %}<p>按科目、大考或全科汇总查看成绩与等级</p>{% endblock %}
 {% block content %}
 {% include "_tabs_grades.html" %}
 
-<div class="filter-bar" id="gradesFilterBar" data-page="grades-list" data-mode="{{ formula_mode }}" data-include-bonus="{{ '1' if include_bonus else '0' }}">
-  <button type="button" class="filter-btn" data-filter-open="exams">
-    <span class="filter-btn-label">考试</span>
-    <span class="filter-btn-value">已选 {{ filter_data.selected_exam_ids|length }} / {{ filter_data.exams|length }}</span>
+<div class="chips" style="margin-bottom: 12px;">
+  <a class="chip {% if view == 'subject' %}active{% endif %}" href="{{ url_for('grades_list', view='subject', subject=(current_subject.id if current_subject else None), bonus=('1' if include_bonus else '0')) }}">按科目</a>
+  <a class="chip {% if view == 'exam' %}active{% endif %}" href="{{ url_for('grades_list', view='exam', bonus=('1' if include_bonus else '0')) }}">按考试</a>
+  <a class="chip {% if view == 'all' %}active{% endif %}" href="{{ url_for('grades_list', view='all', bonus=('1' if include_bonus else '0')) }}">全科汇总</a>
+</div>
+
+{% if view == 'subject' and subjects %}
+<form method="get" action="{{ url_for('grades_list') }}" class="toolbar" style="margin-bottom: 12px;">
+  <input type="hidden" name="view" value="subject">
+  {% if include_bonus != grade_settings.include_bonus %}<input type="hidden" name="bonus" value="{{ '1' if include_bonus else '0' }}">{% endif %}
+  <label class="filter-switch">当前科目
+    <select name="subject" aria-label="切换科目" onchange="this.form.submit()">
+      {% for subject in subjects %}
+      <option value="{{ subject.id }}" {% if current_subject and current_subject.id == subject.id %}selected{% endif %}>{{ subject.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <noscript><button type="submit" class="btn btn-small">切换</button></noscript>
+</form>
+{% endif %}
+
+<div class="filter-bar" id="gradesFilterBar" data-page="grades-list">
+  {% if view == 'subject' %}
+  <button type="button" class="filter-btn" data-filter-open="tasks">
+    <span class="filter-btn-label">任务</span>
+    <span class="filter-btn-value">已选 {{ selected_task_ids|length }} / {{ filter_data.tasks|default([])|length }}</span>
   </button>
+  {% elif view == 'exam' %}
+  <button type="button" class="filter-btn" data-filter-open="exams">
+    <span class="filter-btn-label">大考</span>
+    <span class="filter-btn-value">已选 {{ selected_exam_ids|length }} / {{ filter_data.exams|default([])|length }}</span>
+  </button>
+  {% endif %}
   <button type="button" class="filter-btn" data-filter-open="students">
     <span class="filter-btn-label">学生</span>
     <span class="filter-btn-value">已选 {{ filter_data.selected_student_ids|length }} / {{ filter_data.students|length }}</span>
   </button>
-  <label class="filter-switch">计算方式
-    <select id="gradeMode" aria-label="计算方式">
-      <option value="auto" {% if formula_mode == "auto" %}selected{% endif %}>自动（满分一致用裸分，否则归一化）</option>
-      <option value="raw" {% if formula_mode == "raw" %}selected{% endif %}>强制裸分</option>
-      <option value="normalized" {% if formula_mode == "normalized" %}selected{% endif %}>强制归一化到 100</option>
-    </select>
-  </label>
   <label class="filter-switch">
     <input type="checkbox" id="gradeIncludeBonus" {% if include_bonus %}checked{% endif %}>
     计入附加分
   </label>
   <div class="filter-hint">
-    {% if effective_formula_mode == "raw" %}
-    当前计算：所选成绩项满分一致，按裸分加权平均。
+    {% if view == 'subject' %}
+    按科目统计：各任务先折算成百分制，再按权重加权；缺考按 0 分计入，未录入/不适用不参与。
+    {% elif view == 'exam' %}
+    按考试统计：选择大考后查看各科得分与录入进度；大考总分仅在各科均可比较时给出。
     {% else %}
-    当前计算：将每项按满分折算成百分制后加权平均，总评可超过 100。
+    全科汇总：各科单科总评先折算成百分制，再按科目等权合成；缺科学生不参与全科排名。
     {% endif %}
-    {% if not include_bonus %}附加分未计入。{% endif %}
   </div>
 </div>
 <script type="application/json" id="gradesFilterData">{{ filter_data|tojson }}</script>
 
-<section class="stats stats-auto">
-  <div class="stat-card">
-    <div class="stat-head">平均分</div>
-    <div class="stat-value">{{ summary.average_text }}</div>
-    <div class="stat-hint">仅统计有总评的学生</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-head">最高分</div>
-    <div class="stat-value">{{ summary.max_text }}</div>
-    <div class="stat-hint">当前筛选范围</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-head">最低分</div>
-    <div class="stat-value">{{ summary.min_text }}</div>
-    <div class="stat-hint">当前筛选范围</div>
-  </div>
-  {% for level in summary.levels %}
-  <div class="stat-card">
-    <div class="stat-head">{{ level.name }}</div>
-    <div class="stat-value">{{ level.count }}</div>
-    <div class="stat-hint">占比 {{ level.percent_text }}</div>
-  </div>
-  {% endfor %}
-</section>
-
-<section class="card">
-  <div class="card-head">
-    <div>
-      <h2>成绩列表</h2>
-      <p><span>缺项显示 —，缺考显示「缺考」；总评按当前计算方式生成</span></p>
-    </div>
-  </div>
-  <p class="muted card-note">
-    {% if effective_formula_mode == "raw" %}
-    总评公式：直接把每项「分数{% if include_bonus %} + 附加分{% endif %}」按权重求平均；缺考按 0 分计入，未录入的项不参与。
-    {% else %}
-    总评公式：先把每项「分数{% if include_bonus %} + 附加分{% endif %}」按满分折算成百分制，再按权重求平均；缺考按 0 分计入，未录入的项不参与，总评可超过 100。
-    {% endif %}
-  </p>
-  {% if not exams %}
-  <div class="empty">未选择考试，请在筛选器中选择至少一项考试</div>
-  {% elif records %}
-  <div class="table-wrap">
-    <table class="table">
-      <thead>
-        <tr>
-          <th>排名</th>
-          <th>学号</th>
-          <th>姓名</th>
-          {% for exam in exams %}
-          <th>
-            {{ exam.name }}
-            <span class="tag">{{ exam.subject or "未分科" }}</span>
-            {{ "%g"|format(exam.weight * 100) }}%
-            <span class="grade-range-hint">满分 {{ "%g"|format(exam.max_score) }}{% if exam.bonus_max > 0 %} / 附加 {{ "%g"|format(exam.bonus_max) }}{% endif %}</span>
-          </th>
-          {% endfor %}
-          <th>总评</th>
-          <th>等级</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for record in records %}
-        <tr>
-          <td>{{ record.rank if record.rank is not none else "—" }}</td>
-          <td>{{ record.student_no }}</td>
-          <td><a class="link-plain" href="{{ url_for('student_detail', student_id=record.id) }}">{{ record.name }}</a></td>
-          {% for item in record["items"] %}
-          <td>
-            {{ item.score_text }}
-            {% if include_bonus and item.bonus and item.bonus > 0 %}<span class="muted">+{{ "%g"|format(item.bonus) }}</span>{% endif %}
-          </td>
-          {% endfor %}
-          <td class="num-col"><b>{{ record.total_text }}</b></td>
-          <td>{% if record.level == "优秀" %}<span class="tag success">{{ record.level }}</span>{% elif record.level == "不及格" %}<span class="tag danger">{{ record.level }}</span>{% elif record.level == "—" %}<span class="muted">{{ record.level }}</span>{% else %}<span class="tag">{{ record.level }}</span>{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {{ render_pager(pager, "人") }}
+{% if view == 'subject' %}
+  {% if not current_subject %}
+  <div class="empty">还没有科目，请先到成绩项设置中添加科目</div>
   {% else %}
-  <div class="empty">当前筛选下没有可统计的学生或成绩项</div>
-  {% endif %}
-</section>
-
-<section class="card">
-  <div class="card-head compact">
-    <div>
-      <h2>等级分布</h2>
-      <p><span>按当前筛选范围与自定义等级统计</span></p>
-    </div>
+  {% if not subject_view.official_ready %}
+  <div class="notice warning">
+    科目「{{ current_subject.name }}」计入总评的权重合计为 {{ "%g"|format(subject_view.weight_total * 100) }}%，需调整为 100% 后才会生成正式总评、等级与排名。
   </div>
-  {% if summary.has_data %}
-  <div class="bars level-bars">
-    {% for level in summary.levels %}
-    <div class="bar-row">
-      <span>{{ level.name }}</span>
-      <div class="bar-track"><div class="bar-fill" style="width: {{ level.percent }}%;"></div></div>
-      <span class="bar-num">{{ level.count }} 人</span>
+  {% elif subject_view.preview %}
+  <div class="notice warning">自定义统计（已选权重 {{ "%g"|format(subject_view.selected_weight * 100) }}%，仅参考）</div>
+  {% endif %}
+  <section class="stats stats-auto">
+    <div class="stat-card">
+      <div class="stat-head">平均分</div>
+      <div class="stat-value">{{ subject_view.summary.average_text }}</div>
+      <div class="stat-hint">{{ current_subject.name }} · 有总评的学生</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-head">最高分</div>
+      <div class="stat-value">{{ subject_view.summary.max_text }}</div>
+      <div class="stat-hint">当前筛选范围</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-head">最低分</div>
+      <div class="stat-value">{{ subject_view.summary.min_text }}</div>
+      <div class="stat-hint">当前筛选范围</div>
+    </div>
+    {% for level in subject_view.summary.levels %}
+    <div class="stat-card">
+      <div class="stat-head">{{ level.name }}</div>
+      <div class="stat-value">{{ level.count }}</div>
+      <div class="stat-hint">占比 {{ level.percent_text }}</div>
     </div>
     {% endfor %}
-  </div>
-  {% else %}
-  <div class="empty">暂无成绩数据</div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>{{ current_subject.name }}成绩列表</h2>
+        <p><span>未录入 / 不适用 / 缺考分别标识；总评按权重加权并折算为百分制</span></p>
+      </div>
+    </div>
+    {% if subject_view.tasks %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>排名</th>
+            <th>学号</th>
+            <th>姓名</th>
+            {% for task in subject_view.tasks %}
+            <th>
+              {{ task.name }}
+              {% if task.exam_name and task.exam_name != task.name %}<span class="tag">{{ task.exam_name }}</span>{% elif task.tag %}<span class="tag">{{ task.tag }}</span>{% endif %}
+              {{ "%g"|format(task.weight * 100) }}%
+              <span class="grade-range-hint">满分 {{ "%g"|format(task.max_score) }}{% if task.bonus_max > 0 %} / 附加 {{ "%g"|format(task.bonus_max) }}{% endif %}</span>
+            </th>
+            {% endfor %}
+            <th>总评</th>
+            <th>等级</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for record in records %}
+          <tr>
+            <td>{{ record.rank if record.rank is not none else "—" }}</td>
+            <td>{{ record.student_no }}</td>
+            <td><a class="link-plain" href="{{ url_for('student_detail', student_id=record.id) }}">{{ record.name }}</a></td>
+            {% for item in record["items"] %}
+            <td>
+              {% if item.status == 'normal' %}
+              {{ item.score_text }}
+              {% if include_bonus and item.bonus_text != "—" %}<span class="muted">+{{ item.bonus_text }}</span>{% endif %}
+              {% elif item.status == 'absent' %}
+              <span class="tag danger">缺考</span>
+              {% elif item.status == 'not_applicable' %}
+              <span class="tag muted">不适用</span>
+              {% else %}
+              <span class="muted">未录入</span>
+              {% endif %}
+            </td>
+            {% endfor %}
+            <td class="num-col"><b>{{ record.total_text }}</b></td>
+            <td>{% if record.level == "—" %}<span class="muted">—</span>{% else %}<span class="tag">{{ record.level }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {{ render_pager(pager, "人") }}
+    {% else %}
+    <div class="empty">当前科目还没有已发布的成绩任务</div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head compact">
+      <div>
+        <h2>等级分布</h2>
+        <p><span>按科目「{{ current_subject.name }}」等级规则或全局默认等级统计</span></p>
+      </div>
+    </div>
+    {% if subject_view.summary.has_data %}
+    <div class="bars level-bars">
+      {% for level in subject_view.summary.levels %}
+      <div class="bar-row">
+        <span>{{ level.name }}</span>
+        <div class="bar-track"><div class="bar-fill" style="width: {{ level.percent }}%;"></div></div>
+        <span class="bar-num">{{ level.count }} 人</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">暂无成绩数据</div>
+    {% endif %}
+  </section>
   {% endif %}
-</section>
+
+{% elif view == 'exam' %}
+  {% if not exam_views %}
+  <div class="empty">未选择大考，或当前没有可查看的大考</div>
+  {% else %}
+  {% for exam_view in exam_views %}
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>{{ exam_view.exam.name }}
+          <span class="tag {% if exam_view.exam.status == 'published' %}success{% elif exam_view.exam.status == 'locked' %}muted{% else %}warning{% endif %}">
+            {{ {"draft": "草稿", "published": "已发布", "locked": "已锁定"}.get(exam_view.exam.status, exam_view.exam.status) }}
+          </span>
+        </h2>
+        <p>
+          <span>{% if exam_view.exam.exam_date %}考试日期 {{ exam_view.exam.exam_date }}{% else %}未设置日期{% endif %}</span>
+          {% if exam_view.exam.description %}<span>{{ exam_view.exam.description }}</span>{% endif %}
+        </p>
+      </div>
+    </div>
+    <div class="chips" style="margin-bottom: 12px;">
+      {% for item in exam_view.progress %}
+      <span class="chip">
+        {{ item.subject_name }}
+        {% if item.progress.complete %}已录 {{ item.progress.filled }}/{{ item.progress.active_total }}
+        {% else %}未完成 {{ item.progress.filled }}/{{ item.progress.active_total }}{% endif %}
+      </span>
+      {% endfor %}
+    </div>
+    {% if exam_view.page_records %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>排名</th>
+            <th>学号</th>
+            <th>姓名</th>
+            {% for subject in exam_view.subjects %}
+            <th>{{ subject.subject_name }}<span class="grade-range-hint">满分 {{ "%g"|format(subject.max_score) }}</span></th>
+            {% endfor %}
+            <th>考试总分（百分制均分）</th>
+            <th>等级</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for record in exam_view.page_records %}
+          <tr>
+            <td>{{ record.rank if record.rank is not none else "—" }}</td>
+            <td>{{ record.student_no }}</td>
+            <td><a class="link-plain" href="{{ url_for('student_detail', student_id=record.id) }}">{{ record.name }}</a></td>
+            {% for cell in record["items"] %}
+            <td>
+              {% if cell.status == 'normal' %}
+              {{ cell.score_text }}{% if include_bonus and cell.bonus_text != "—" %}<span class="muted">+{{ cell.bonus_text }}</span>{% endif %}
+              {% elif cell.status == 'absent' %}
+              <span class="tag danger">缺考</span>
+              {% elif cell.status == 'not_applicable' %}
+              <span class="tag muted">不适用</span>
+              {% else %}
+              <span class="muted">未录入</span>
+              {% endif %}
+            </td>
+            {% endfor %}
+            <td class="num-col"><b>{{ record.total_text }}</b></td>
+            <td>{% if record.level == "—" %}<span class="muted">—</span>{% else %}<span class="tag">{{ record.level }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">当前筛选下没有学生</div>
+    {% endif %}
+  </section>
+  {% endfor %}
+  {{ render_pager(pager, "人") }}
+  {% endif %}
+
+{% else %}
+  {% if all_view.not_ready_subjects %}
+  <div class="notice warning">
+    以下科目权重合计不是 100%，暂不参与全科汇总：
+    {% for subject in all_view.not_ready_subjects %}「{{ subject.subject_name }}」{{ "%g"|format(subject.weight_total * 100) }}%{% if not loop.last %}、{% endif %}{% endfor %}
+  </div>
+  {% endif %}
+  {% if not all_view.subjects %}
+  <div class="empty">还没有达到 100% 权重配置的科目，无法生成全科汇总</div>
+  {% else %}
+  <section class="stats stats-auto">
+    <div class="stat-card">
+      <div class="stat-head">全科平均分</div>
+      <div class="stat-value">{{ all_view.summary.average_text }}</div>
+      <div class="stat-hint">无缺科的学生</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-head">最高分</div>
+      <div class="stat-value">{{ all_view.summary.max_text }}</div>
+      <div class="stat-hint">当前筛选范围</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-head">最低分</div>
+      <div class="stat-value">{{ all_view.summary.min_text }}</div>
+      <div class="stat-hint">当前筛选范围</div>
+    </div>
+    {% for level in all_view.summary.levels %}
+    <div class="stat-card">
+      <div class="stat-head">{{ level.name }}</div>
+      <div class="stat-value">{{ level.count }}</div>
+      <div class="stat-hint">占比 {{ level.percent_text }}</div>
+    </div>
+    {% endfor %}
+  </section>
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>全科汇总</h2>
+        <p><span>各科单科总评折算成百分制后等权合成；缺科学生显示缺科数且不参与排名</span></p>
+      </div>
+    </div>
+    {% if records %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>排名</th>
+            <th>学号</th>
+            <th>姓名</th>
+            {% for subject in all_view.subjects %}
+            <th>{{ subject.subject_name }}</th>
+            {% endfor %}
+            <th>全科总评</th>
+            <th>等级</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for record in records %}
+          <tr>
+            <td>{{ record.rank if record.rank is not none else "—" }}</td>
+            <td>{{ record.student_no }}</td>
+            <td><a class="link-plain" href="{{ url_for('student_detail', student_id=record.id) }}">{{ record.name }}</a></td>
+            {% for item in record["items"] %}
+            <td>
+              {{ item.total_text }}
+              {% if item.level and item.level != "—" %}<span class="tag">{{ item.level }}</span>{% endif %}
+            </td>
+            {% endfor %}
+            <td class="num-col">
+              <b>{{ record.total_text }}</b>
+              {% if record.missing_count > 0 %}<span class="tag warning">缺 {{ record.missing_count }} 科</span>{% endif %}
+            </td>
+            <td>{% if record.level == "—" %}<span class="muted">—</span>{% else %}<span class="tag">{{ record.level }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {{ render_pager(pager, "人") }}
+    {% else %}
+    <div class="empty">当前筛选下没有学生</div>
+    {% endif %}
+  </section>
+  {% endif %}
+{% endif %}
 {% endblock %}

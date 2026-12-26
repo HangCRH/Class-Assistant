@@ -2,7 +2,6 @@ import argparse
 import csv
 import io
 import logging
-import math
 import os
 import secrets
 from urllib.parse import quote, urlsplit
@@ -22,14 +21,15 @@ from flask import (
 
 import api
 import db
+import grades_routes
 import seed
 from services import accounts as accounts_service
 from services import auth, csrf, paging, permissions
+from services import gradebook as stats_service
 from services import homework as homework_service
 from services import roles as roles_service
 from services import rollcall as rollcall_service
 from services import settings as settings_service
-from services import stats as stats_service
 from services import students as students_service
 from services.common import json_error
 from services.permissions import has_perm as can
@@ -334,8 +334,8 @@ def register_routes(app):
             if grade_summary["total_text"] != "—":
                 todos.append(
                     {
-                        "title": "我的加权总评",
-                        "desc": "当前成绩汇总",
+                        "title": "我的全科总评",
+                        "desc": "各科总评折算后合成，缺科不参与排名",
                         "count": grade_summary["total_text"],
                         "count_unit": "分",
                         "href": detail_url,
@@ -357,7 +357,7 @@ def register_routes(app):
                     "href": detail_url,
                 },
                 {
-                    "label": "加权总评",
+                    "label": "全科总评",
                     "value": grade_summary["total_text"],
                     "hint": "查看我的成绩",
                     "href": detail_url,
@@ -420,12 +420,23 @@ def register_routes(app):
                     }
                 )
         if can("grades.record"):
-            pending = stats_service.pending_exam_count(conn)
+            own_subject = (account["subject"] or "").strip()
+            allow_other = can("grades.subject.other")
+            if allow_other:
+                subject_id = None
+            else:
+                subject = (
+                    stats_service.get_subject_by_name(conn, own_subject)
+                    if own_subject
+                    else None
+                )
+                subject_id = subject["id"] if subject is not None else -1
+            pending = stats_service.pending_task_count(conn, subject_id=subject_id)
             if pending:
                 todos.append(
                     {
-                        "title": "待录入成绩的成绩项",
-                        "desc": "还有学生缺少成绩记录的成绩项",
+                        "title": "待录入成绩的任务",
+                        "desc": "还有学生缺少成绩记录的成绩任务",
                         "count": pending,
                         "count_unit": "项",
                         "href": url_for("grades_edit"),
@@ -462,7 +473,7 @@ def register_routes(app):
         if can("grades.view"):
             cards.append(
                 {
-                    "label": "班级平均分",
+                    "label": "全科平均分",
                     "value": stats_service.class_average_text(conn),
                     "hint": "查看成绩分析",
                     "href": url_for("grades_list"),
@@ -848,485 +859,8 @@ def register_routes(app):
         return redirect(
             url_for("homework_detail", assignment_id=assignment_id, **params)
         )
-    # ---------- 成绩分析 ----------
+    grades_routes.register_grade_routes(app, build_pager)
 
-    def _active_students_brief(conn):
-        rows = conn.execute(
-            "SELECT id, student_no, name, group_name FROM students WHERE active = 1 "
-            "ORDER BY student_no ASC, id ASC"
-        ).fetchall()
-        return [dict(row) for row in rows]
-
-    def _exam_option(exam):
-        return {
-            "id": exam["id"],
-            "name": exam["name"],
-            "subject": exam["subject"],
-            "label": "%s（%s）" % (exam["name"], _exam_subject_label(exam["subject"])),
-        }
-
-    @app.route("/grades")
-    @require_perm("grades.view")
-    def grades_list():
-        conn = db.get_db()
-        selected_exam_ids = _resolve_selected_ids(
-            conn,
-            request.args.get("exams"),
-            "SELECT id FROM exams ORDER BY id ASC",
-        )
-        selected_student_ids = _resolve_selected_ids(
-            conn,
-            request.args.get("students"),
-            "SELECT id FROM students WHERE active = 1 ORDER BY student_no ASC, id ASC",
-        )
-        grade_settings = stats_service.get_grade_settings(conn)
-        requested_mode = (request.args.get("mode") or "").strip()
-        if requested_mode in stats_service.FORMULA_MODES:
-            formula_mode = requested_mode
-        else:
-            formula_mode = grade_settings["formula_mode"]
-        raw_bonus = request.args.get("bonus")
-        if raw_bonus in ("0", "1"):
-            include_bonus = raw_bonus == "1"
-        else:
-            include_bonus = grade_settings["include_bonus"]
-        levels = stats_service.list_grade_levels(conn)
-        records = stats_service.compute_grades(
-            conn,
-            exam_ids=selected_exam_ids,
-            student_ids=selected_student_ids,
-            formula_mode=formula_mode,
-            include_bonus=include_bonus,
-            levels=levels,
-        )
-        summary = stats_service.summarize(records, levels)
-        page, page_size = paging.parse_page_args(request.args)
-        meta = paging.page_meta(len(records), page, page_size)
-        paged_records = records[meta["offset"]:meta["offset"] + page_size]
-        all_exams = stats_service.list_exams(conn)
-        selected_exam_set = set(selected_exam_ids)
-        exams = [exam for exam in all_exams if exam["id"] in selected_exam_set]
-        effective_formula_mode = stats_service.resolve_formula_mode(formula_mode, exams)
-        students = _active_students_brief(conn)
-        filter_data = {
-            "exams": [_exam_option(exam) for exam in all_exams],
-            "students": students,
-            "selected_exam_ids": selected_exam_ids,
-            "selected_student_ids": selected_student_ids,
-        }
-        pager = build_pager(meta)
-        selection = {
-            "exam_ids": selected_exam_ids,
-            "student_ids": selected_student_ids,
-        }
-        return render_template(
-            "grades.html",
-            records=paged_records,
-            exams=exams,
-            summary=summary,
-            levels=levels,
-            meta=meta,
-            pager=pager,
-            selection=selection,
-            selected_exam_ids=selected_exam_ids,
-            selected_student_ids=selected_student_ids,
-            formula_mode=formula_mode,
-            effective_formula_mode=effective_formula_mode,
-            include_bonus=include_bonus,
-            grade_settings=grade_settings,
-            filter_data=filter_data,
-        )
-
-    @app.route("/grades/edit", methods=["GET", "POST"])
-    @require_perm("grades.record")
-    def grades_edit():
-        conn = db.get_db()
-        own_subject = (g.account["subject"] or "").strip()
-        allow_other = can("grades.subject.other")
-        all_exams = stats_service.list_exams(conn)
-        editable_exams = [
-            exam
-            for exam in all_exams
-            if _subject_write_allowed(own_subject, allow_other, exam["subject"])
-        ]
-        editable_ids = {exam["id"] for exam in editable_exams}
-        editable_exam_map = {exam["id"]: exam for exam in editable_exams}
-        active_students = _active_students_brief(conn)
-        active_student_ids = {student["id"] for student in active_students}
-
-        if request.method == "POST":
-            raw_exams = request.form.get("exams")
-            if raw_exams is None:
-                allowed_exam_ids = [exam["id"] for exam in editable_exams]
-            else:
-                parsed_exams = _parse_csv_ids(raw_exams) or []
-                allowed_exam_ids = [eid for eid in parsed_exams if eid in editable_ids]
-            allowed_exam_set = set(allowed_exam_ids)
-            page = paging.parse_page(request.form.get("page", 1))
-            cells = []
-            seen_cells = set()
-            for key in request.form.keys():
-                for prefix in ("score_", "bonus_", "absent_"):
-                    if not key.startswith(prefix):
-                        continue
-                    parts = key[len(prefix):].split("_")
-                    if len(parts) != 2:
-                        break
-                    try:
-                        student_id = int(parts[0])
-                        exam_id = int(parts[1])
-                    except ValueError:
-                        break
-                    pair = (student_id, exam_id)
-                    if pair not in seen_cells:
-                        seen_cells.add(pair)
-                        cells.append(pair)
-                    break
-            entries = []
-            error = None
-            for student_id, exam_id in cells:
-                if exam_id not in allowed_exam_set:
-                    continue
-                if student_id not in active_student_ids:
-                    continue
-                exam = editable_exam_map[exam_id]
-                absent_raw = (
-                    request.form.get("absent_%d_%d" % (student_id, exam_id)) or ""
-                ).strip().lower()
-                if absent_raw in ("1", "on", "true"):
-                    entries.append(("absent", exam_id, student_id, None, 0.0))
-                    continue
-                raw_score = (
-                    request.form.get("score_%d_%d" % (student_id, exam_id)) or ""
-                ).strip()
-                raw_bonus = (
-                    request.form.get("bonus_%d_%d" % (student_id, exam_id)) or ""
-                ).strip()
-                if raw_score == "":
-                    if raw_bonus != "":
-                        error = "附加分必须配合分数填写"
-                        break
-                    entries.append(("unset", exam_id, student_id, None, 0.0))
-                    continue
-                try:
-                    score_value = float(raw_score)
-                except ValueError:
-                    error = "分数必须是数字"
-                    break
-                if not math.isfinite(score_value):
-                    error = "分数必须是数字"
-                    break
-                min_score = float(exam["min_score"])
-                max_score = float(exam["max_score"])
-                if score_value < min_score or score_value > max_score:
-                    error = "分数必须在 %g 到 %g 之间" % (min_score, max_score)
-                    break
-                if raw_bonus == "":
-                    bonus_value = 0.0
-                else:
-                    try:
-                        bonus_value = float(raw_bonus)
-                    except ValueError:
-                        error = "附加分必须是数字"
-                        break
-                    if not math.isfinite(bonus_value):
-                        error = "附加分必须是数字"
-                        break
-                    bonus_max = float(exam["bonus_max"])
-                    if bonus_value < 0 or bonus_value > bonus_max:
-                        error = "附加分必须在 0 到 %g 之间" % bonus_max
-                        break
-                entries.append(
-                    ("scored", exam_id, student_id, score_value, bonus_value)
-                )
-            if error:
-                flash(error, "error")
-            else:
-                for kind, exam_id, student_id, score_value, bonus_value in entries:
-                    if kind == "absent":
-                        conn.execute(
-                            "INSERT INTO scores (exam_id, student_id, score, absent, bonus) "
-                            "VALUES (?, ?, NULL, 1, 0) "
-                            "ON CONFLICT(exam_id, student_id) DO UPDATE SET "
-                            "score = NULL, absent = 1, bonus = 0",
-                            (exam_id, student_id),
-                        )
-                    elif kind == "unset":
-                        conn.execute(
-                            "DELETE FROM scores WHERE exam_id = ? AND student_id = ?",
-                            (exam_id, student_id),
-                        )
-                    else:
-                        conn.execute(
-                            "INSERT INTO scores (exam_id, student_id, score, absent, bonus) "
-                            "VALUES (?, ?, ?, 0, ?) "
-                            "ON CONFLICT(exam_id, student_id) DO UPDATE SET "
-                            "score = excluded.score, absent = 0, bonus = excluded.bonus",
-                            (exam_id, student_id, score_value, bonus_value),
-                        )
-                conn.commit()
-                flash("成绩已保存", "success")
-            params = {}
-            if "exams" in request.form:
-                params["exams"] = request.form.get("exams", "")
-            if "students" in request.form:
-                params["students"] = request.form.get("students", "")
-            if page > 1:
-                params["page"] = page
-            return redirect(url_for("grades_edit", **params))
-
-        parsed_exams = _parse_csv_ids(request.args.get("exams"))
-        if parsed_exams is None:
-            selected_exam_ids = [exam["id"] for exam in editable_exams]
-        else:
-            selected_exam_ids = [eid for eid in parsed_exams if eid in editable_ids]
-        parsed_students = _parse_csv_ids(request.args.get("students"))
-        if parsed_students is None:
-            selected_student_ids = [student["id"] for student in active_students]
-        else:
-            selected_student_ids = [
-                sid for sid in parsed_students if sid in active_student_ids
-            ]
-        selected_student_set = set(selected_student_ids)
-        ordered_selected_students = [
-            student for student in active_students if student["id"] in selected_student_set
-        ]
-        selected_exam_set = set(selected_exam_ids)
-        displayed_exams = [
-            exam for exam in editable_exams if exam["id"] in selected_exam_set
-        ]
-        page, page_size = paging.parse_page_args(request.args)
-        meta = paging.page_meta(len(ordered_selected_students), page, page_size)
-        page_students = ordered_selected_students[
-            meta["offset"]:meta["offset"] + page_size
-        ]
-        displayed_exam_ids = [exam["id"] for exam in displayed_exams]
-        scores_map = {}
-        if page_students and displayed_exam_ids:
-            page_student_ids = [student["id"] for student in page_students]
-            placeholders_s = ",".join("?" for _ in page_student_ids)
-            placeholders_e = ",".join("?" for _ in displayed_exam_ids)
-            score_rows = conn.execute(
-                "SELECT exam_id, student_id, score, bonus, absent FROM scores "
-                "WHERE student_id IN (" + placeholders_s + ") "
-                "AND exam_id IN (" + placeholders_e + ")",
-                page_student_ids + displayed_exam_ids,
-            ).fetchall()
-            for row in score_rows:
-                scores_map[(row["exam_id"], row["student_id"])] = row
-        rows_out = []
-        for student in page_students:
-            values = {}
-            for exam in displayed_exams:
-                row = scores_map.get((exam["id"], student["id"]))
-                if row is None:
-                    values[exam["id"]] = {"score": "", "bonus": "", "absent": False}
-                elif row["absent"]:
-                    values[exam["id"]] = {"score": "", "bonus": "", "absent": True}
-                elif row["score"] is None:
-                    values[exam["id"]] = {"score": "", "bonus": "", "absent": False}
-                else:
-                    bonus_value = float(row["bonus"] or 0.0)
-                    values[exam["id"]] = {
-                        "score": "%g" % float(row["score"]),
-                        "bonus": "" if bonus_value == 0 else "%g" % bonus_value,
-                        "absent": False,
-                    }
-            rows_out.append(
-                {
-                    "id": student["id"],
-                    "student_no": student["student_no"],
-                    "name": student["name"],
-                    "scores": values,
-                }
-            )
-        subject_blocked = not allow_other and not own_subject
-        can_record_any = bool(editable_exams)
-        filter_exams = []
-        for exam in editable_exams:
-            item = dict(exam)
-            item["label"] = _exam_option(exam)["label"]
-            filter_exams.append(item)
-        filter_data = {
-            "exams": filter_exams,
-            "students": active_students,
-            "selected_exam_ids": selected_exam_ids,
-            "selected_student_ids": selected_student_ids,
-        }
-        pager = build_pager(meta)
-        return render_template(
-            "grades_edit.html",
-            displayed_exams=displayed_exams,
-            rows=rows_out,
-            meta=meta,
-            pager=pager,
-            filter_data=filter_data,
-            can_record_any=can_record_any,
-            subject_blocked=subject_blocked,
-            selected_exam_ids=selected_exam_ids,
-            selected_student_ids=selected_student_ids,
-        )
-
-    @app.route("/grades/exams", methods=["GET", "POST"])
-    @require_perm("grades.manage")
-    def grades_exams():
-        conn = db.get_db()
-        own_subject = (g.account["subject"] or "").strip()
-        subject_editable = can("grades.subject.other")
-        subject_blocked = not subject_editable and not own_subject
-        form = {
-            "name": "",
-            "weight": "",
-            "subject": own_subject,
-            "min_score": "0",
-            "max_score": "100",
-            "bonus_max": "0",
-        }
-        if request.method == "POST":
-            posted_subject = (request.form.get("subject") or "").strip()
-            form = {
-                "name": (request.form.get("name") or "").strip(),
-                "weight": (request.form.get("weight") or "").strip(),
-                "subject": posted_subject if subject_editable else own_subject,
-                "min_score": (request.form.get("min_score") or "0").strip(),
-                "max_score": (request.form.get("max_score") or "100").strip(),
-                "bonus_max": (request.form.get("bonus_max") or "0").strip(),
-            }
-            subject, subject_error = _resolve_subject(
-                own_subject, subject_editable, posted_subject
-            )
-            if subject_error:
-                flash(subject_error, "error")
-            else:
-                if subject_editable and not posted_subject:
-                    form["subject"] = subject
-                ok, message = stats_service.create_exam(
-                    conn,
-                    form["name"],
-                    form["weight"],
-                    subject,
-                    form["min_score"],
-                    form["max_score"],
-                    form["bonus_max"],
-                )
-                if ok:
-                    flash(message, "success")
-                    return redirect(url_for("grades_exams"))
-                flash(message, "error")
-        exams = stats_service.list_exams(conn)
-        weight_groups = {}
-        for exam in exams:
-            label = _exam_subject_label(exam["subject"])
-            weight_groups[label] = weight_groups.get(label, 0.0) + float(exam["weight"])
-        subject_weights = [
-            {"subject": label, "total": total}
-            for label, total in weight_groups.items()
-        ]
-        weight_warnings = [
-            item for item in subject_weights if abs(item["total"] - 1.0) > 1e-6
-        ]
-        levels = stats_service.list_grade_levels(conn)
-        grade_settings = stats_service.get_grade_settings(conn)
-        return render_template(
-            "grades_exams.html",
-            exams=exams,
-            subject_weights=subject_weights,
-            weight_warnings=weight_warnings,
-            levels=levels,
-            grade_settings=grade_settings,
-            form=form,
-            own_subject=own_subject,
-            subject_editable=subject_editable,
-            subject_blocked=subject_blocked,
-        )
-
-    @app.route("/grades/exams/<int:exam_id>/edit", methods=["POST"])
-    @require_perm("grades.manage")
-    def grades_exam_edit(exam_id):
-        conn = db.get_db()
-        exam = stats_service.get_exam(conn, exam_id)
-        if exam is None:
-            abort(404)
-        own_subject = (g.account["subject"] or "").strip()
-        subject_editable = can("grades.subject.other")
-        if not _subject_write_allowed(own_subject, subject_editable, exam["subject"]):
-            return permissions.forbidden_response("grades.subject.other")
-        posted_subject = (request.form.get("subject") or "").strip()
-        if not subject_editable and posted_subject and posted_subject != own_subject:
-            return permissions.forbidden_response("grades.subject.other")
-        subject, subject_error = _resolve_subject(
-            own_subject, subject_editable, posted_subject
-        )
-        if subject_error:
-            flash(subject_error, "error")
-            return redirect(url_for("grades_exams"))
-        ok, message = stats_service.update_exam(
-            conn,
-            exam_id,
-            (request.form.get("name") or "").strip(),
-            (request.form.get("weight") or "").strip(),
-            subject,
-            (request.form.get("min_score") or "0").strip(),
-            (request.form.get("max_score") or "100").strip(),
-            (request.form.get("bonus_max") or "0").strip(),
-        )
-        flash(message, "success" if ok else "error")
-        return redirect(url_for("grades_exams"))
-
-    @app.route("/grades/exams/<int:exam_id>/delete", methods=["POST"])
-    @require_perm("grades.manage")
-    def grades_exam_delete(exam_id):
-        conn = db.get_db()
-        exam = stats_service.get_exam(conn, exam_id)
-        if exam is None:
-            abort(404)
-        own_subject = (g.account["subject"] or "").strip()
-        if not _subject_write_allowed(
-            own_subject, can("grades.subject.other"), exam["subject"]
-        ):
-            return permissions.forbidden_response("grades.subject.other")
-        ok, message = stats_service.delete_exam(conn, exam_id)
-        flash(message, "success" if ok else "error")
-        return redirect(url_for("grades_exams"))
-
-    @app.route("/grades/config", methods=["POST"])
-    @require_perm("grades.manage")
-    def grades_config_save():
-        ok, message = stats_service.update_grade_settings(
-            db.get_db(), request.form
-        )
-        flash(message, "success" if ok else "error")
-        return redirect(url_for("grades_exams"))
-
-    @app.route("/grades/levels/add", methods=["POST"])
-    @require_perm("grades.manage")
-    def grades_level_add():
-        ok, message = stats_service.create_grade_level(
-            db.get_db(),
-            request.form.get("name", ""),
-            request.form.get("min_score", ""),
-        )
-        flash(message, "success" if ok else "error")
-        return redirect(url_for("grades_exams"))
-
-    @app.route("/grades/levels/<int:level_id>/edit", methods=["POST"])
-    @require_perm("grades.manage")
-    def grades_level_edit(level_id):
-        ok, message = stats_service.update_grade_level(
-            db.get_db(),
-            level_id,
-            request.form.get("name", ""),
-            request.form.get("min_score", ""),
-        )
-        flash(message, "success" if ok else "error")
-        return redirect(url_for("grades_exams"))
-
-    @app.route("/grades/levels/<int:level_id>/delete", methods=["POST"])
-    @require_perm("grades.manage")
-    def grades_level_delete(level_id):
-        ok, message = stats_service.delete_grade_level(db.get_db(), level_id)
-        flash(message, "success" if ok else "error")
-        return redirect(url_for("grades_exams"))
     # ---------- 管理中心 ----------
 
     @app.route("/manage")
