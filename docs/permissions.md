@@ -11,7 +11,7 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 采用**细粒度**：每个模块拆开 view / create / edit / delete / export 等动作。
 
 - 基线权限（所有已登录账号固定拥有，不可配置）：
-  - 查看学生名单只读信息（姓名、学号、分组）
+  - 查看学生名单只读信息（姓名、学号、分组、被点次数）
   - 进入首页概览（各区块仍按对应权限显示）
   - 退出登录
 - 可配置权限共 27 个，按模块分组。
@@ -23,40 +23,42 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 | 学生名单 | `student.create` | 添加学生 | 新增学生 |
 | 学生名单 | `student.edit` | 编辑学生 | 修改姓名、分组、必点系数 |
 | 学生名单 | `student.delete` | 移出学生 | 软删除学生（`active = 0`） |
-| 加权点名 | `rollcall.view` | 查看点名页 | 进入点名页，看候选池、次数榜、点名历史 |
-| 加权点名 | `rollcall.use` | 执行点名 | 点击抽取并写入点名记录，隐含 `rollcall.view` |
-| 作业统计 | `homework.view` | 查看作业 | 查看作业列表、预警名单、提交情况 |
-| 作业统计 | `homework.create` | 添加作业 | 新建作业，隐含 `homework.view` |
-| 作业统计 | `homework.subject.other` | 添加其他科目作业 | 添加作业时可选择非本人任教学科；需配合 `homework.create` 使用 |
-| 作业统计 | `homework.edit` | 录入提交状态 | 保存学生的提交状态，隐含 `homework.view` |
+| 随机点名 | `rollcall.view` | 查看点名页 | 进入点名页，看候选池、次数榜、点名历史 |
+| 随机点名 | `rollcall.use` | 执行点名 | 点击抽取并写入点名记录，隐含 `rollcall.view` |
+| 作业统计 | `homework.view` | 查看作业 | 查看作业列表、作业详情、预警名单与提交情况 |
+| 作业统计 | `homework.manage` | 管理作业 | 新增 / 修改 / 删除作业，隐含 `homework.view` |
+| 作业统计 | `homework.record` | 录入提交状态 | 录入已交 / 迟交 / 未交 / 无需提交，隐含 `homework.view` |
+| 作业统计 | `homework.subject.other` | 操作其他科目作业 | 新增 / 修改 / 删除其他科目作业、修改科目、录入其他科目提交状态 |
 | 作业统计 | `homework.export` | 导出预警 | 下载预警名单 CSV，隐含 `homework.view` |
 | 成绩分析 | `grades.view` | 查看成绩 | 查看成绩表、总评、排名、统计与分布 |
-| 成绩分析 | `grades.exam.create` | 添加成绩项 | 新建平时 / 期中 / 期末等成绩项，隐含 `grades.view` |
-| 成绩分析 | `grades.subject.other` | 添加其他科目成绩项 | 添加成绩项时可选择非本人任教学科；需配合 `grades.exam.create` 使用 |
-| 成绩分析 | `grades.edit` | 录入成绩 | 录入、修改分数，隐含 `grades.view` |
-| 班级设置 | `class.view` | 查看班级设置 | 查看班级信息、学生管理、教师管理入口 |
-| 班级设置 | `class.edit` | 修改班级信息 | 保存班级名称、学年学期等，隐含 `class.view` |
+| 成绩分析 | `grades.manage` | 管理成绩项 | 新增 / 修改 / 删除成绩项，配置权重 / 最低分 / 满分 / 附加分上限、等级配置与默认计分公式，隐含 `grades.view` |
+| 成绩分析 | `grades.record` | 录入成绩 | 录入分数 / 附加分 / 缺考 / 未录入，隐含 `grades.view` |
+| 成绩分析 | `grades.subject.other` | 操作其他科目成绩项 | 新增 / 修改 / 删除其他科目成绩项、修改科目、录入其他科目成绩 |
+| 班级设置 | `class.view` | 查看班级设置 | 查看班级信息、学生管理、教师管理入口；拥有任一 `student.*` 权限时也可进入学生管理 |
+| 班级设置 | `class.edit` | 修改班级信息 | 保存班级名称、学年学期、学校、备注，隐含 `class.view` |
 | 账号管理 | `account.view` | 查看账号 | 查看账号列表 |
 | 账号管理 | `account.create` | 添加账号 | 创建账号，隐含 `account.view` |
 | 账号管理 | `account.edit` | 编辑账号 | 启用 / 停用账号、重置密码，隐含 `account.view` |
 | 账号管理 | `account.assign_role` | 调整账号角色 | 修改账号的角色，隐含 `account.view` |
 | 角色权限 | `role.view` | 查看角色 | 查看角色列表和权限配置 |
 | 角色权限 | `role.create` | 新建角色 | 新建自定义角色，隐含 `role.view` |
-| 角色权限 | `role.edit` | 编辑角色信息 | 修改自定义角色的名称与说明，隐含 `role.view` |
+| 角色权限 | `role.edit` | 编辑角色信息 | 修改角色的名称与说明，隐含 `role.view` |
 | 角色权限 | `role.grant` | 分配角色权限 | 修改角色拥有的权限矩阵，隐含 `role.view` |
 | 角色权限 | `role.delete` | 删除角色 | 删除未被使用的自定义角色，隐含 `role.view` |
-| 系统 | `settings.view` | 查看系统配置 | 查看系统配置和系统信息 |
-| 系统 | `settings.edit` | 修改系统配置 | 保存班级名称、学期等配置，隐含 `settings.view` |
+| 系统 | `settings.view` | 查看系统信息 | 查看只读系统信息 |
+| 系统 | `settings.edit` | 修改系统配置（预留） | 预留权限；当前系统信息页只读，无可用编辑项，隐含 `settings.view` |
 
 ### 1.2 权限隐含关系
+
+隐含关系保存在数据库 `permission_implications` 表中（`permission_key -> implied_key`），默认数据由 `seed.py` 初始化；运行时从数据库读取，不在代码里写死。默认只包含动作 → 对应 `view` 的关系，不包含 `create → edit` 之类的跨动作包含。
 
 保存角色权限时按以下规则自动补齐；判断 `has_perm()` 时也会展开一次，避免数据存得不完整导致误判。
 
 | 拥有 | 自动隐含 |
 |---|---|
 | `rollcall.use` | `rollcall.view` |
-| `homework.create` / `homework.edit` / `homework.export` | `homework.view` |
-| `grades.exam.create` / `grades.edit` | `grades.view` |
+| `homework.manage` / `homework.record` / `homework.export` | `homework.view` |
+| `grades.manage` / `grades.record` | `grades.view` |
 | `class.edit` | `class.view` |
 | `account.create` / `account.edit` / `account.assign_role` | `account.view` |
 | `role.create` / `role.edit` / `role.grant` / `role.delete` | `role.view` |
@@ -66,35 +68,38 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 
 - 勾选高级权限时自动勾选对应的 `view`。
 - 取消 `view` 时自动取消所有依赖它的权限。
+- 后端保存权限时使用 `expand_perms` 从数据库中的隐含关系补齐（兜底）；前端勾选基于同一张表生成 `data-requires` 并自动勾选子项。
 
 ## 2. 角色
 
 ### 2.1 系统角色
 
-| code | 名称 | 可删除 | 可改权限 | 默认权限 |
-|---|---|---|---|---|
-| `super_admin` | 超级管理员 | 否 | 否 | 全部权限，代码直接放行 |
-| `admin` | 管理员 | 否 | 仅超级管理员可改 | 业务权限（见下） |
-| `user` | 普通用户 | 否 | 仅超级管理员可改 | 无（仅基线权限） |
+| code | 名称 | 可删除 | 可改名称 / 说明 | 可改权限 | 默认权限 |
+|---|---|---|---|---|---|
+| `super_admin` | 超级管理员 | 否 | 是（仅超级管理员且拥有 `role.edit`） | 否 | 全部权限，代码直接放行 |
+| `admin` | 管理员 | 否 | 是（需 `role.edit` 且可管理） | 仅超级管理员可改 | 业务权限（见下） |
+| `user` | 普通用户 | 否 | 是（需 `role.edit` 且可管理） | 仅超级管理员可改 | 无（仅基线权限） |
 
 `admin` 默认权限（共 13 项）：
 
 ```
 rollcall.view, rollcall.use
-homework.view, homework.create, homework.subject.other, homework.edit, homework.export
-grades.view, grades.exam.create, grades.subject.other, grades.edit
+homework.view, homework.manage, homework.record, homework.subject.other, homework.export
+grades.view, grades.manage, grades.record, grades.subject.other
 class.view, class.edit
 ```
 
-不包含学生管理（`student.create` / `student.edit` / `student.delete`，默认仅超级管理员拥有，可按需授予）、账号、角色、系统配置相关权限。
+不包含学生管理（`student.create` / `student.edit` / `student.delete`，默认仅超级管理员拥有，可按需授予）、账号、角色、系统信息相关权限。授予任一 `student.*` 后即可进入学生管理区块，无需额外 `class.view`。
 
 `super_admin` 不依赖 `role_permissions` 表，始终拥有全部权限：
 
-- 不可删除、不可改名、权限只读；
+- 不可删除、权限只读；名称与说明可由超级管理员通过 `role.edit` 修改；
 - 至少保留一个启用状态的超级管理员账号，否则禁止停用、降级、删除最后一个超级管理员。
 
 ### 2.2 自定义角色
 
+- 系统角色与自定义角色在同一个角色列表中合并显示，不再按「系统 / 自定义」拆分筛选。
+- 系统角色不可删除，但名称与说明可编辑（需 `role.edit` 且目标在可管理范围内）。
 - 拥有 `role.create` 的账号可以新建自定义角色，填写名称（必填、唯一）、说明。
 - `code` 由系统自动生成（如 `custom_3`），只在程序内部使用，界面显示 `name`。
 - 自定义角色权限保存在 `role_permissions`。
@@ -133,6 +138,13 @@ CREATE TABLE IF NOT EXISTS role_permissions (
     permission_key TEXT    NOT NULL REFERENCES permissions(key) ON DELETE CASCADE,
     PRIMARY KEY (role_id, permission_key)
 );
+
+CREATE TABLE IF NOT EXISTS permission_implications (
+    permission_key TEXT NOT NULL REFERENCES permissions(key) ON DELETE CASCADE,
+    implied_key    TEXT NOT NULL REFERENCES permissions(key) ON DELETE CASCADE,
+    PRIMARY KEY (permission_key, implied_key),
+    CHECK (permission_key != implied_key)
+);
 ```
 
 `accounts` 表调整：
@@ -162,6 +174,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_student_id ON accounts(student_id
 ### 3.1 初始化规则
 
 - 权限目录和系统角色在 `permissions` / `roles` 为空时写入一次。
+- 启动时清理已经不在权限目录中的旧权限键（例如已移除的 `homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit`），同时清理它们在 `role_permissions` 与 `permission_implications` 中的引用；不重写仍有效的权限配置。
+- `permission_implications` 表为空时写入默认隐含关系（动作 → view）；已有数据不覆盖，之后以数据库内容为准。
 - **每次启动不能重写默认权限**，否则会覆盖超管改过的配置。
 - 系统角色缺失时补建，但已有角色不重置权限。
 - 提供「恢复默认」操作：只重置系统角色的默认权限，自定义角色不动。
@@ -191,7 +205,7 @@ before_request:
 ```python
 has_perm(key)          # g.is_super_admin or key in g.perms
 
-@require_perm("grades.edit")     # 无权限时保留页面布局，在右侧内容区渲染 403 提示，不整页跳转
+@require_perm("grades.record")   # 无权限时保留页面布局，在右侧内容区渲染 403 提示，不整页跳转
 @require_perm("rollcall.use", api=True)  # API 路由：不满足返回 403 JSON
 ```
 
@@ -210,7 +224,7 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | 页面 / 动作 | 所需权限 |
 |---|---|
 | `/` 首页 | 已登录（各区块按对应权限显示） |
-| `/manage` 管理中心入口 | 任意一个管理中心权限（`class.view` / `account.view` / `role.view` / `settings.view`） |
+| `/manage` 管理中心入口 | 任意一个管理中心权限（`class.view` / 任一 `student.*` / `account.view` / `role.view` / `settings.view`） |
 | `/students` 查看名单 | 已登录（基线权限，只读公开） |
 | `/students/<id>` 学生详情 | 已登录（基础信息）；本人为学生账号时自动可见点名 / 作业 / 成绩区块；查看其他学生时分别需 `rollcall.view` / `homework.view` / `grades.view`；必点系数与编辑入口 `student.edit` / `student.create` |
 | 班级设置 → 学生管理：添加学生 | `student.create` |
@@ -219,13 +233,13 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `/rollcall` 查看页面 | `rollcall.view` |
 | `POST /api/rollcall` 执行点名 | `rollcall.use` |
 | `/homework` `/homework/<id>` 查看 | `homework.view` |
-| `/homework/add` 添加作业 | `homework.create`；非本人任教学科还需 `homework.subject.other` |
-| 保存提交状态 | `homework.edit` |
+| `/homework/add` 添加作业、`/homework/<id>/edit` 编辑作业、`/homework/<id>/delete` 删除作业 | `homework.manage`；非本人任教学科还需 `homework.subject.other` |
+| 保存提交状态 | `homework.record`；非本人任教学科还需 `homework.subject.other` |
 | 导出预警 CSV | `homework.export` |
 | `/grades` 查看 | `grades.view` |
-| `/grades/edit` 录入成绩 | `grades.edit` |
-| `/grades/exams` 成绩项设置 | `grades.exam.create`；非本人任教学科还需 `grades.subject.other` |
-| `/manage/class` 查看班级设置 | `class.view` |
+| `/grades/edit` 录入成绩 | `grades.record`；非本人任教学科还需 `grades.subject.other` |
+| `/grades/exams` 成绩项设置（含新增 / 修改 / 删除成绩项、等级配置、默认计分公式） | `grades.manage`；非本人任教学科还需 `grades.subject.other` |
+| `/manage/class` 查看班级设置 / 学生管理 | `class.view` 或任一 `student.*`；`class.view` 显示班级信息与教师管理，学生管理操作按对应 `student.*` 权限 |
 | 保存班级信息 | `class.edit` |
 | `/manage/accounts` 查看 | `account.view`（按第 6 节可见范围过滤） |
 | `/manage/accounts/add` 添加账号 | `account.create` |
@@ -237,10 +251,23 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | 修改角色名称 / 说明 | `role.edit` |
 | `/manage/roles/<id>/permissions` 权限矩阵 | `role.grant` |
 | 删除自定义角色 | `role.delete` |
-| `/manage/settings` 查看 | `settings.view` |
-| 保存系统设置 | `settings.edit` |
+| `/manage/settings` 查看系统信息 | `settings.view`（页面只读） |
+| `/personalize` 个性化 | 已登录（浏览器本地设置，不需要权限） |
+| `GET /api/class/info` 读取班级信息 | `class.view` |
 
-> 任何页面权限不足都**不整页跳 403**：保留侧边栏，能进入模块时保留模块标签栏，仅在右侧内容区显示「你没有权限查看此页面」（HTTP 状态码仍为 403）。包括没有模块入口权限（如无 `homework.view` 访问 `/homework`、无任何管理中心权限访问 `/manage`）和缺少标签页 / 子页权限（如 `/homework/add` 缺 `homework.create`、`/grades/edit` 缺 `grades.edit`）。
+> 任何页面权限不足都**不整页跳 403**：保留侧边栏，能进入模块时保留模块标签栏，仅在右侧内容区显示「你没有权限查看此页面」（HTTP 状态码仍为 403）。包括没有模块入口权限（如无 `homework.view` 访问 `/homework`、无任何管理中心权限访问 `/manage`）和缺少标签页 / 子页权限（如 `/homework/add` 缺 `homework.manage`、`/grades/edit` 缺 `grades.record`、`/grades/exams` 缺 `grades.manage`）。
+
+作业与成绩页面的标签显示规则：
+
+| 标签 | 显示条件 |
+|---|---|
+| 作业一览 | `can("homework.view")` |
+| 添加作业 | `can("homework.manage")` |
+| 成绩统计 | `can("grades.view")` |
+| 录入成绩 | `can("grades.record")` |
+| 成绩项设置 | `can("grades.manage")` |
+
+`homework.subject.other` / `grades.subject.other` 约束**所有写操作**，不只是新增：没有该权限时，新增 / 修改 / 删除、修改科目、录入提交状态或成绩都只能作用于科目等于账号本人任教学科的条目；账号未设置任教学科（科目为空）时不能写入任何科目；有该权限时可操作任意科目。
 
 菜单项显示规则：
 
@@ -248,19 +275,20 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 |---|---|
 | 首页 | 已登录 |
 | 学生名单 | 已登录 |
-| 加权点名 | `can("rollcall.view")` |
+| 随机点名 | `can("rollcall.view")` |
 | 作业统计 | `can("homework.view")` |
 | 成绩分析 | `can("grades.view")` |
-| 管理中心 | `can("class.view") or can("account.view") or can("role.view") or can("settings.view")` |
+| 设置 → 个性化 | 已登录（所有账号可见） |
+| 设置 → 管理中心 | `can_access_class() or can("account.view") or can("role.view") or can("settings.view")` |
 
 管理中心内部 tab 显示规则：
 
 | 子页面 | 显示条件 |
 |---|---|
-| 班级设置 | `can("class.view")` |
+| 班级设置 | `can_access_class()`（`class.view` 或任一 `student.*`） |
 | 账号管理 | `can("account.view")` |
 | 角色权限 | `can("role.view")` |
-| 系统设置 | `can("settings.view")` |
+| 系统信息 | `can("settings.view")` |
 
 ## 6. 委派管理与防提权规则
 
@@ -279,10 +307,10 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `role.view` 列表范围 | 超级管理员看全部；非超管只看有效权限 ⊆ 自己权限的角色 |
 | `role.create` | 可建自定义角色；初始权限必须是操作者有效权限的子集 |
 | `role.grant` | 保存的新权限集合必须是操作者有效权限的子集；不能授予自己没有的权限 |
-| `role.edit` | 只能改自定义角色的名称 / 说明；系统角色只有超管能改 |
+| `role.edit` | 修改角色名称 / 说明；系统角色与自定义角色均可，受可管理范围与 `role.edit` 权限限制 |
 | `role.delete` | 只能删自定义角色；有账号引用时阻止；目标角色权限需 ⊆ 操作者权限 |
-| 系统角色保护 | `admin` / `user` 的权限修改仅超级管理员可操作 |
-| `super_admin` | 任何非超管不可见、不可改、不可删；超级管理员也不可修改其权限（始终全部） |
+| 系统角色保护 | `admin` / `user` 的权限修改仅超级管理员可操作；名称 / 说明可编辑；不可删除 |
+| `super_admin` | 任何非超管不可见、不可改、不可删；权限不可修改（始终全部）；名称 / 说明可由超级管理员修改 |
 | 修改自己所属角色 | 非超管不能修改自己所属角色的权限（防止自我提权或误操作把自己锁死）；超管除外 |
 
 ### 6.3 账号相关规则
@@ -299,10 +327,10 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 
 - 某个自定义角色只有 `role.view` + `role.grant` + `grades.view`：
   - 它只能把「成绩查看」这类权限授给其他自定义角色；
-  - 不能给自己或其他角色加上 `grades.edit`、`account.assign_role`；
+  - 不能给自己或其他角色加上 `grades.record`、`grades.manage`、`account.assign_role`；
   - 看不到、也不能修改管理员角色和超级管理员角色；
   - 列表里只能看到权限不超过它的自定义角色。
-- 某个自定义角色有 `account.view` + `account.assign_role` + `homework.view` + `homework.edit`：
+- 某个自定义角色有 `account.view` + `account.assign_role` + `homework.view` + `homework.record`：
   - 可以把一个账号改为「只含作业权限」的自定义角色；
   - 不能把别人提升为管理员或超管，也不能动自己的角色；
   - 账号列表里看不到管理员和超管账号。
@@ -326,7 +354,7 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 ## 7. 角色管理页面 `/manage/roles`
 
 - 访问权限：`role.view`；按按钮分别判断 `role.create` / `role.edit` / `role.grant` / `role.delete`。
-- 角色列表：显示角色名称、系统 / 自定义标签、权限数量、账号数量、操作。
+- 角色列表：系统角色与自定义角色合并显示在同一列表，不再按类型筛选；显示角色名称、系统 / 自定义标签、权限数量、账号数量、操作。操作按钮同时按动作权限（`role.edit` / `role.grant` / `role.delete`）与可管理范围显示。
 - 新建角色独立子页 `/manage/roles/add`：名称、说明，创建后默认无权限。
 - 权限矩阵独立子页 `/manage/roles/<id>/permissions`：按分组展示复选框；勾选依赖自动补齐；取消 view 自动取消依赖它的权限。
 - 安全约束在前端隐藏不可操作项，后端再次校验第 6 节规则。
@@ -337,10 +365,11 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | 文件 | 职责 |
 |---|---|
 | `schema.sql` | `roles` / `permissions` / `role_permissions` 表 |
-| `services/permissions.py` | 权限目录、隐含关系、展开函数、`has_perm`、`require_perm`、`can` |
+| `services/permissions.py` | 权限目录、从数据库读取隐含关系、展开函数、`has_perm`、`require_perm`、`can` |
 | `services/auth.py` | 登录、创建账号、角色分配、`before_request` 加载权限 |
 | `services/roles.py` | 角色与权限矩阵的增删改查、防提权与防锁死校验 |
 | `app.py` | 页面与 API 路由上的 `@require_perm(...)` |
+| `schema.sql` | `permission_implications` 隐含关系表 |
 | `templates/base.html` | 侧边栏按 `can()` 显示菜单 |
 | `templates/manage/base_manage.html` | 管理中心外壳与二级 tab |
 | `templates/manage/class.html` | 班级设置（班级信息 / 学生管理 / 教师管理） |
@@ -351,8 +380,8 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `templates/manage/account_add.html` | 添加账号 |
 | `templates/manage/account_detail.html` | 教师 / 账号详情 |
 | `templates/student_detail.html` | 学生详情 |
-| `templates/manage/settings.html` | 系统设置 |
-| `seed.py` | 首次初始化权限目录与默认角色权限 |
+| `templates/manage/settings.html` | 系统信息（只读） |
+| `seed.py` | 首次初始化权限目录、默认隐含关系与默认角色权限 |
 
 ## 9. 不能做的事
 

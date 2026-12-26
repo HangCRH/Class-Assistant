@@ -5,8 +5,36 @@
 {% block page_desc %}<p>{{ assignment.title }}</p>{% endblock %}
 {% block topbar_actions %}
 <a class="btn" href="{{ url_for('homework_list') }}">返回作业一览</a>
+{% if can_manage_this %}
+<a class="btn" href="{{ url_for('homework_edit', assignment_id=assignment.id) }}">编辑作业</a>
+<form method="post" action="{{ url_for('homework_delete', assignment_id=assignment.id) }}" data-confirm="确定删除该作业吗？该作业下所有提交记录将一并删除，且无法恢复。" class="inline-action">
+  {{ csrf_field() }}
+  <button type="submit" class="btn btn-danger">删除作业</button>
+</form>
+{% endif %}
 {% endblock %}
 {% block content %}
+<div class="filter-bar" id="homeworkDetailFilterBar" data-page="homework-detail" data-statuses="{{ statuses|join(',') }}">
+  <label class="filter-switch">当前作业
+    <select id="homeworkAssignmentSwitch" aria-label="切换作业">
+      {% for item in filter_data.assignments %}
+      <option value="{{ item.id }}" {% if item.id == assignment.id %}selected{% endif %}>{{ item.title }}{% if item.subject %}（{{ item.subject }}）{% endif %}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="button" class="filter-btn" data-filter-open="students">
+    <span class="filter-btn-label">学生</span>
+    <span class="filter-btn-value">已选 {{ filter_data.selected_student_ids|length }} / {{ filter_data.students|length }}</span>
+  </button>
+  <div class="filter-statuses">
+    <span class="filter-label">状态</span>
+    {% for key, label in [("submitted", "已交"), ("late", "迟交"), ("missing", "未交"), ("exempt", "无需提交")] %}
+    <button type="button" class="chip filter-status-chip {% if key in statuses %}active{% endif %}" data-status-toggle="{{ key }}">{{ label }}<span class="num">{{ counts[key] }}</span></button>
+    {% endfor %}
+  </div>
+</div>
+<script type="application/json" id="homeworkDetailFilterData">{{ filter_data|tojson }}</script>
+
 <section class="card">
   <div class="card-head">
     <div>
@@ -16,23 +44,22 @@
     <div class="summary-inline">
       <span class="tag success">已交 {{ counts.submitted }}</span>
       <span class="tag warning">迟交 {{ counts.late }}</span>
+      <span class="tag muted">无需提交 {{ counts.exempt }}</span>
       <span class="tag danger">未交 {{ counts.missing }}</span>
     </div>
   </div>
   {% if assignment.description %}<p class="muted card-note">{{ assignment.description }}</p>{% endif %}
 
-  <div class="chips">
-    <a class="chip {% if status == '' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id) }}">全部<span class="num">{{ counts.all }}</span></a>
-    <a class="chip {% if status == 'submitted' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id, status='submitted') }}">已交<span class="num">{{ counts.submitted }}</span></a>
-    <a class="chip {% if status == 'late' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id, status='late') }}">迟交<span class="num">{{ counts.late }}</span></a>
-    <a class="chip {% if status == 'missing' %}active{% endif %}" href="{{ url_for('homework_detail', assignment_id=assignment.id, status='missing') }}">未交<span class="num">{{ counts.missing }}</span></a>
-  </div>
-
   {% if students %}
   <form method="post" action="{{ url_for('homework_save', assignment_id=assignment.id) }}">
     {{ csrf_field() }}
     <input type="hidden" name="page" value="{{ meta.page }}">
-    <input type="hidden" name="status" value="{{ status }}">
+    {% if statuses|length != 4 %}
+    <input type="hidden" name="statuses" value="{{ statuses|join(',') }}">
+    {% endif %}
+    {% if filter_data.selected_student_ids|length != filter_data.students|length %}
+    <input type="hidden" name="students" value="{{ filter_data.selected_student_ids|join(',') }}">
+    {% endif %}
     <div class="table-wrap">
       <table class="table">
         <thead>
@@ -44,9 +71,9 @@
             <td>{{ student.student_no }}</td>
             <td><a class="link-plain" href="{{ url_for('student_detail', student_id=student.id) }}">{{ student.name }}</a></td>
             <td class="radio-cell">
-              {% for value, label in [("submitted", "已交"), ("late", "迟交"), ("missing", "未交")] %}
+              {% for value, label in [("submitted", "已交"), ("late", "迟交"), ("missing", "未交"), ("exempt", "无需提交")] %}
               <label class="radio-option">
-                <input type="radio" name="status_{{ student.id }}" value="{{ value }}" {% if student.status == value %}checked{% endif %} {% if not can("homework.edit") %}disabled{% endif %}>
+                <input type="radio" name="status_{{ student.id }}" value="{{ value }}" {% if student.status == value %}checked{% endif %} {% if not can_record %}disabled{% endif %}>
                 <span>{{ label }}</span>
               </label>
               {% endfor %}
@@ -57,10 +84,10 @@
       </table>
     </div>
     <div class="toolbar toolbar-between">
-      {% if can("homework.edit") %}
+      {% if can_record %}
       <button type="submit" class="btn btn-primary">保存提交情况</button>
       {% else %}
-      <span class="muted">只读查看，当前账号没有录入提交状态权限</span>
+      <span class="muted">只读查看：当前账号没有录入该科目提交状态的权限</span>
       {% endif %}
     </div>
   </form>

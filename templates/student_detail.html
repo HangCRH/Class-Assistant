@@ -65,6 +65,7 @@
     <div class="info-item"><span class="info-label">已交</span><span class="info-value tag success">{{ homework_data.submitted }}</span></div>
     <div class="info-item"><span class="info-label">迟交</span><span class="info-value tag warning">{{ homework_data.late }}</span></div>
     <div class="info-item"><span class="info-label">未交</span><span class="info-value tag danger">{{ homework_data.missing }}</span></div>
+    <div class="info-item"><span class="info-label">无需提交</span><span class="info-value tag muted">{{ homework_data.exempt|default(0) }}</span></div>
     <div class="info-item"><span class="info-label">连续未交</span><span class="info-value {% if homework_data.streak >= 2 %}tag danger{% elif homework_data.streak == 1 %}tag warning{% endif %}">{{ homework_data.streak }} 次</span></div>
   </div>
   {% if homework_data.recent %}
@@ -77,6 +78,7 @@
       </div>
       {% if item.status == "submitted" %}<span class="tag success">已交</span>
       {% elif item.status == "late" %}<span class="tag warning">迟交</span>
+      {% elif item.status == "exempt" %}<span class="tag muted">无需提交</span>
       {% else %}<span class="tag danger">未交</span>{% endif %}
     </li>
     {% endfor %}

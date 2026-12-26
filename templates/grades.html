@@ -2,23 +2,46 @@
 {% from "_pager.html" import render_pager %}
 {% block title %}成绩分析 {{ site_title }}{% endblock %}
 {% block page_title %}成绩分析{% endblock %}
-{% block page_desc %}<p>{% if subject %}<span class="tag">{{ subject }}</span>{% endif %}<span>加权总评、排名、统计与分数段分布</span></p>{% endblock %}
-{% block topbar_actions %}
-{% if can("grades.edit") %}
-<a class="btn" href="{{ url_for('grades_edit') }}">录入成绩</a>
-{% endif %}
-{% if can("grades.exam.create") %}
-<a class="btn" href="{{ url_for('grades_exams') }}">成绩项设置</a>
-{% endif %}
-{% endblock %}
+{% block page_desc %}<p>按所选考试与学生统计总评、等级与分布</p>{% endblock %}
 {% block content %}
 {% include "_tabs_grades.html" %}
 
-<section class="stats stats-5">
+<div class="filter-bar" id="gradesFilterBar" data-page="grades-list" data-mode="{{ formula_mode }}" data-include-bonus="{{ '1' if include_bonus else '0' }}">
+  <button type="button" class="filter-btn" data-filter-open="exams">
+    <span class="filter-btn-label">考试</span>
+    <span class="filter-btn-value">已选 {{ filter_data.selected_exam_ids|length }} / {{ filter_data.exams|length }}</span>
+  </button>
+  <button type="button" class="filter-btn" data-filter-open="students">
+    <span class="filter-btn-label">学生</span>
+    <span class="filter-btn-value">已选 {{ filter_data.selected_student_ids|length }} / {{ filter_data.students|length }}</span>
+  </button>
+  <label class="filter-switch">计算方式
+    <select id="gradeMode" aria-label="计算方式">
+      <option value="auto" {% if formula_mode == "auto" %}selected{% endif %}>自动（满分一致用裸分，否则归一化）</option>
+      <option value="raw" {% if formula_mode == "raw" %}selected{% endif %}>强制裸分</option>
+      <option value="normalized" {% if formula_mode == "normalized" %}selected{% endif %}>强制归一化到 100</option>
+    </select>
+  </label>
+  <label class="filter-switch">
+    <input type="checkbox" id="gradeIncludeBonus" {% if include_bonus %}checked{% endif %}>
+    计入附加分
+  </label>
+  <div class="filter-hint">
+    {% if effective_formula_mode == "raw" %}
+    当前计算：所选成绩项满分一致，按裸分加权平均。
+    {% else %}
+    当前计算：将每项按满分折算成百分制后加权平均，总评可超过 100。
+    {% endif %}
+    {% if not include_bonus %}附加分未计入。{% endif %}
+  </div>
+</div>
+<script type="application/json" id="gradesFilterData">{{ filter_data|tojson }}</script>
+
+<section class="stats stats-auto">
   <div class="stat-card">
     <div class="stat-head">平均分</div>
     <div class="stat-value">{{ summary.average_text }}</div>
-    <div class="stat-hint">当前筛选范围</div>
+    <div class="stat-hint">仅统计有总评的学生</div>
   </div>
   <div class="stat-card">
     <div class="stat-head">最高分</div>
@@ -30,39 +53,32 @@
     <div class="stat-value">{{ summary.min_text }}</div>
     <div class="stat-hint">当前筛选范围</div>
   </div>
+  {% for level in summary.levels %}
   <div class="stat-card">
-    <div class="stat-head">及格率</div>
-    <div class="stat-value">{{ summary.pass_rate_text }}</div>
-    <div class="stat-hint">总评不低于 60 分</div>
+    <div class="stat-head">{{ level.name }}</div>
+    <div class="stat-value">{{ level.count }}</div>
+    <div class="stat-hint">占比 {{ level.percent_text }}</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-head">优秀率</div>
-    <div class="stat-value">{{ summary.excellent_rate_text }}</div>
-    <div class="stat-hint">总评不低于 90 分</div>
-  </div>
+  {% endfor %}
 </section>
 
 <section class="card">
   <div class="card-head">
     <div>
       <h2>成绩列表</h2>
-      <p><span>缺项显示 —，总评按已录入项重算权重</span></p>
+      <p><span>缺项显示 —，缺考显示「缺考」；总评按当前计算方式生成</span></p>
     </div>
   </div>
-  <div class="chips chips-sub">
-    <span class="chips-label">科目</span>
-    <a class="chip {% if not subject %}active{% endif %}" href="{{ url_for('grades_list', group=group) }}">全部<span class="num">{{ subject_counts.total }}</span></a>
-    {% for item in subject_counts.subjects %}
-    <a class="chip {% if subject == item.name %}active{% endif %}" href="{{ url_for('grades_list', group=group, subject=item.name) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
-    {% endfor %}
-  </div>
-  <div class="chips">
-    <a class="chip {% if not group %}active{% endif %}" href="{{ url_for('grades_list', subject=subject) }}">全部学生<span class="num">{{ group_counts.total }}</span></a>
-    {% for item in group_counts.groups %}
-    <a class="chip {% if group == item.name %}active{% endif %}" href="{{ url_for('grades_list', group=item.name, subject=subject) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
-    {% endfor %}
-  </div>
-  {% if records %}
+  <p class="muted card-note">
+    {% if effective_formula_mode == "raw" %}
+    总评公式：直接把每项「分数{% if include_bonus %} + 附加分{% endif %}」按权重求平均；缺考按 0 分计入，未录入的项不参与。
+    {% else %}
+    总评公式：先把每项「分数{% if include_bonus %} + 附加分{% endif %}」按满分折算成百分制，再按权重求平均；缺考按 0 分计入，未录入的项不参与，总评可超过 100。
+    {% endif %}
+  </p>
+  {% if not exams %}
+  <div class="empty">未选择考试，请在筛选器中选择至少一项考试</div>
+  {% elif records %}
   <div class="table-wrap">
     <table class="table">
       <thead>
@@ -71,9 +87,14 @@
           <th>学号</th>
           <th>姓名</th>
           {% for exam in exams %}
-          <th>{{ exam.name }} <span class="tag">{{ exam.subject or "未分科" }}</span> {{ "%g"|format(exam.weight * 100) }}%</th>
+          <th>
+            {{ exam.name }}
+            <span class="tag">{{ exam.subject or "未分科" }}</span>
+            {{ "%g"|format(exam.weight * 100) }}%
+            <span class="grade-range-hint">满分 {{ "%g"|format(exam.max_score) }}{% if exam.bonus_max > 0 %} / 附加 {{ "%g"|format(exam.bonus_max) }}{% endif %}</span>
+          </th>
           {% endfor %}
-          <th>加权总评</th>
+          <th>总评</th>
           <th>等级</th>
         </tr>
       </thead>
@@ -84,10 +105,13 @@
           <td>{{ record.student_no }}</td>
           <td><a class="link-plain" href="{{ url_for('student_detail', student_id=record.id) }}">{{ record.name }}</a></td>
           {% for item in record["items"] %}
-          <td>{{ item.score_text }}</td>
+          <td>
+            {{ item.score_text }}
+            {% if include_bonus and item.bonus and item.bonus > 0 %}<span class="muted">+{{ "%g"|format(item.bonus) }}</span>{% endif %}
+          </td>
           {% endfor %}
           <td class="num-col"><b>{{ record.total_text }}</b></td>
-          <td>{% if record.level == "优秀" %}<span class="tag success">{{ record.level }}</span>{% elif record.level == "及格" %}<span class="tag">{{ record.level }}</span>{% elif record.level == "不及格" %}<span class="tag danger">{{ record.level }}</span>{% else %}<span class="muted">{{ record.level }}</span>{% endif %}</td>
+          <td>{% if record.level == "优秀" %}<span class="tag success">{{ record.level }}</span>{% elif record.level == "不及格" %}<span class="tag danger">{{ record.level }}</span>{% elif record.level == "—" %}<span class="muted">{{ record.level }}</span>{% else %}<span class="tag">{{ record.level }}</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -95,24 +119,24 @@
   </div>
   {{ render_pager(pager, "人") }}
   {% else %}
-  <div class="empty">还没有学生数据</div>
+  <div class="empty">当前筛选下没有可统计的学生或成绩项</div>
   {% endif %}
 </section>
 
 <section class="card">
   <div class="card-head compact">
     <div>
-      <h2>分数段分布</h2>
-      <p><span>按当前筛选范围统计</span></p>
+      <h2>等级分布</h2>
+      <p><span>按当前筛选范围与自定义等级统计</span></p>
     </div>
   </div>
   {% if summary.has_data %}
-  <div class="bars">
-    {% for bar in summary.distribution %}
+  <div class="bars level-bars">
+    {% for level in summary.levels %}
     <div class="bar-row">
-      <span>{{ bar.label }}</span>
-      <div class="bar-track"><div class="bar-fill" style="width: {{ bar.percent }}%;"></div></div>
-      <span class="bar-num">{{ bar.count }}</span>
+      <span>{{ level.name }}</span>
+      <div class="bar-track"><div class="bar-fill" style="width: {{ level.percent }}%;"></div></div>
+      <span class="bar-num">{{ level.count }} 人</span>
     </div>
     {% endfor %}
   </div>

@@ -24,14 +24,17 @@ def _page_payload(items, meta):
 @bp.route("/students", methods=["GET"])
 def api_students():
     conn = db.get_db()
-    page, page_size = paging.parse_page_args(
-        request.args, settings_service.get_default_page_size(conn)
-    )
+    page, page_size = paging.parse_page_args(request.args)
     q = (request.args.get("q") or "").strip()[:50]
     group = (request.args.get("group") or "").strip()
     items, meta = students_service.list_active_students_paged(
         conn, page, page_size, q=q, group=group
     )
+    if not permissions.can_access_class():
+        items = [
+            {key: value for key, value in item.items() if key != "weight_mult"}
+            for item in items
+        ]
     return json_ok(_page_payload(items, meta))
 
 
@@ -39,9 +42,7 @@ def api_students():
 @permissions.require_perm("account.view", api=True)
 def api_accounts():
     conn = db.get_db()
-    page, page_size = paging.parse_page_args(
-        request.args, settings_service.get_default_page_size(conn)
-    )
+    page, page_size = paging.parse_page_args(request.args)
     filters = {
         "type": request.args.get("type", ""),
         "active": request.args.get("active", ""),
@@ -77,6 +78,13 @@ def api_accounts():
     payload = _page_payload(items, meta)
     payload["counts"] = counts
     return json_ok(payload)
+
+
+@bp.route("/class/info", methods=["GET"])
+@permissions.require_perm("class.view", api=True)
+def api_class_info():
+    conn = db.get_db()
+    return json_ok(settings_service.get_all_settings(conn))
 
 
 @bp.route("/rollcall", methods=["POST"])

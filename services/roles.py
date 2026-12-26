@@ -3,6 +3,7 @@ from services.permissions import (
     PERMISSION_KEYS,
     SYSTEM_ROLE_DEFAULTS,
     expand_perms,
+    load_implications,
 )
 
 
@@ -21,7 +22,10 @@ def effective_role_perms(conn, role):
         "SELECT permission_key FROM role_permissions WHERE role_id = ?",
         (role["id"],),
     ).fetchall()
-    return expand_perms([row["permission_key"] for row in rows])
+    return expand_perms(
+        [row["permission_key"] for row in rows],
+        load_implications(conn),
+    )
 
 
 def can_manage_role(conn, actor, role):
@@ -45,8 +49,6 @@ def can_grant_role(conn, actor, role):
 
 
 def can_edit_role_meta(conn, actor, role):
-    if role["is_system"]:
-        return False
     return can_manage_role(conn, actor, role)
 
 
@@ -137,8 +139,6 @@ def create_role(conn, name, description):
 
 
 def update_role_meta(conn, actor, role, name, description):
-    if role["is_system"]:
-        return False, "系统角色不可修改名称与说明"
     if not can_manage_role(conn, actor, role):
         return False, "不能修改权限高于自己的角色"
     name = (name or "").strip()
@@ -171,7 +171,7 @@ def grant_role_permissions(conn, actor, role, submitted_keys):
         if role["is_system"] and not actor["is_super_admin"]:
             return False, "系统角色的权限仅超级管理员可修改"
         return False, "不能修改权限高于自己的角色"
-    perms = expand_perms(submitted_keys)
+    perms = expand_perms(submitted_keys, load_implications(conn))
     if not actor["is_super_admin"] and not (perms <= actor["perms"]):
         return False, "不能授予自己没有的权限"
     conn.execute("DELETE FROM role_permissions WHERE role_id = ?", (role["id"],))
@@ -208,7 +208,7 @@ def reset_system_defaults(conn):
             "DELETE FROM role_permissions WHERE role_id = ?", (role["id"],)
         )
         defaults = SYSTEM_ROLE_DEFAULTS.get(code) or []
-        for key in sorted(expand_perms(defaults)):
+        for key in sorted(expand_perms(defaults, load_implications(conn))):
             conn.execute(
                 "INSERT INTO role_permissions (role_id, permission_key) VALUES (?, ?)",
                 (role["id"], key),

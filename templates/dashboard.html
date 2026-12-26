@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}首页 {{ site_title }}{% endblock %}
+{% block title %}首页{% if class_info.class_name %} {{ class_info.class_name }}{% endif %}{% if class_info.class_term %} {{ class_info.class_term }}{% endif %} {{ site_title }}{% endblock %}
 {% block page_title %}首页{% endblock %}
 {% block page_desc %}
-{% if student_view %}<p><span>{{ student_view.student_no }}</span> <span>{{ student_view.group_name or "未分组" }}</span></p>
-{% elif class_name %}<p>{{ class_name }}</p>
+{% if student_view %}<p>{% if class_info.class_name %}<span>{{ class_info.class_name }}</span>{% endif %}<span>{{ student_view.student_no }}</span> <span>{{ student_view.group_name or "未分组" }}</span></p>
+{% elif class_info.class_name %}<p><span>{{ class_info.class_name }}</span>{% if class_info.class_term %}<span>{{ class_info.class_term }}</span>{% endif %}{% if class_info.class_school %}<span>{{ class_info.class_school }}</span>{% endif %}</p>
 {% else %}<p>账号概览与待处理事项</p>{% endif %}
 {% endblock %}
 {% block content %}
@@ -29,6 +29,7 @@
     </div>
     {% endif %}
   </div>
+  {% if class_info.class_note %}<p class="muted card-note">{{ class_info.class_note }}</p>{% endif %}
 </section>
 
 {% if current_account.type == "student" and not student_view %}

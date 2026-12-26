@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-site-title="{{ site_title }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}{{ site_title }}{% endblock %}</title>
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <script src="{{ url_for('static', filename='js/theme-init.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/personalize-init.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
@@ -35,7 +36,7 @@
       {% if can("rollcall.view") %}
       <a class="nav-item {% if request.path.startswith('/rollcall') %}active{% endif %}" href="{{ url_for('rollcall_page') }}">
         <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/></svg>
-        加权点名
+        随机点名
       </a>
       {% endif %}
       {% if can("homework.view") %}
@@ -50,8 +51,12 @@
         成绩分析
       </a>
       {% endif %}
-      {% if can("class.view") or can("account.view") or can("role.view") or can("settings.view") %}
-      <div class="nav-label">管理</div>
+      <div class="nav-label">设置</div>
+      <a class="nav-item {% if request.path == '/personalize' %}active{% endif %}" href="{{ url_for('personalize_page') }}">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+        个性化
+      </a>
+      {% if can_access_class() or can("account.view") or can("role.view") or can("settings.view") %}
       <a class="nav-item {% if request.path.startswith('/manage') %}active{% endif %}" href="{{ url_for('manage_index') }}">
         <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M4.9 7l1.7 1M17.4 16l1.7 1M4.9 17l1.7-1M17.4 8l1.7-1"/></svg>
         管理中心
@@ -101,6 +106,9 @@
 </div>
 <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 <script src="{{ url_for('static', filename='js/layout.js') }}"></script>
+<script src="{{ url_for('static', filename='js/multiselect.js') }}"></script>
+<script src="{{ url_for('static', filename='js/filters.js') }}"></script>
+<script src="{{ url_for('static', filename='js/grades.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

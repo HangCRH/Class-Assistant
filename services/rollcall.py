@@ -39,6 +39,15 @@ def _public_item(item):
     }
 
 
+def _base_weight(average, called):
+    gap = average - called
+    return max(WEIGHT_MIN, min(WEIGHT_MAX, 1 + 0.5 * gap))
+
+
+def _weight_for(student, average):
+    return _base_weight(average, student["called"]) * student["weight_mult"]
+
+
 def _compute(conn):
     students = _students_with_calls(conn)
     n = len(students)
@@ -52,16 +61,15 @@ def _compute(conn):
             "window": [],
         }
 
-    average = total / float(n)
-    weights = {}
-    for student in students:
-        gap = average - student["called"]
-        base = 1 + 0.5 * gap
-        base = max(WEIGHT_MIN, min(WEIGHT_MAX, base))
-        weights[student["id"]] = base * student["weight_mult"]
+    active_total = sum(student["called"] for student in students)
+    average_raw = active_total / float(n)
+    weights = {student["id"]: _weight_for(student, average_raw) for student in students}
 
     recent_rows = conn.execute(
-        "SELECT student_id FROM call_records ORDER BY called_at DESC, id DESC LIMIT ?",
+        "SELECT c.student_id FROM call_records c "
+        "JOIN students s ON s.id = c.student_id "
+        "WHERE s.active = 1 "
+        "ORDER BY c.called_at DESC, c.id DESC LIMIT ?",
         (MEMORY_WINDOW,),
     ).fetchall()
     recent_ids = []
@@ -94,7 +102,7 @@ def _compute(conn):
                 "name": student["name"],
                 "group_name": student["group_name"],
                 "called": student["called"],
-                "gap": round(average - student["called"], 2),
+                "gap": round(average_raw - student["called"], 2),
                 "weight": round(weight, 3),
                 "prob": round(prob, 4),
                 "_weight": weight,
@@ -103,7 +111,8 @@ def _compute(conn):
     pool.sort(key=lambda item: (-item["_weight"], item["student_no"], item["id"]))
     return {
         "students": students,
-        "average": round(average, 2),
+        "average": round(average_raw, 2),
+        "_average_raw": average_raw,
         "total_calls": total,
         "pool": pool,
         "window": window,
@@ -161,6 +170,29 @@ def snapshot(conn):
     }
 
 
+def _chosen_after_draw(state, student_id, fallback):
+    student = next(
+        (item for item in state["students"] if item["id"] == student_id), None
+    )
+    if student is None:
+        return _public_item(fallback)
+    average = state.get("_average_raw", state["average"])
+    pool_item = next(
+        (item for item in state["pool"] if item["id"] == student_id), None
+    )
+    called = student["called"]
+    return {
+        "id": student["id"],
+        "student_no": student["student_no"],
+        "name": student["name"],
+        "group_name": student["group_name"],
+        "called": called,
+        "gap": round(average - called, 2),
+        "weight": round(_weight_for(student, average), 3),
+        "prob": pool_item["prob"] if pool_item is not None else 0.0,
+    }
+
+
 def perform_rollcall(conn):
     state = _compute(conn)
     if not state["students"]:
@@ -173,12 +205,14 @@ def perform_rollcall(conn):
         (chosen_raw["id"], now_text()),
     )
     conn.commit()
+    post_state = _compute(conn)
+    chosen = _chosen_after_draw(post_state, chosen_raw["id"], chosen_raw)
     return {
-        "chosen": _public_item(chosen_raw),
-        "pool": [_public_item(item) for item in pool],
-        "average": state["average"],
-        "total_calls": state["total_calls"] + 1,
-        "window": state["window"],
+        "chosen": chosen,
+        "pool": [_public_item(item) for item in post_state["pool"]],
+        "average": post_state["average"],
+        "total_calls": post_state["total_calls"],
+        "window": post_state["window"],
         "ranking": ranking(conn, 12),
         "history": history(conn, 15),
     }

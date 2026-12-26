@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}个性化 {{ site_title }}{% endblock %}
+{% block page_title %}个性化{% endblock %}
+{% block page_desc %}<p>仅保存在当前浏览器，不影响其他账号</p>{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>个性化</h2>
+      <p><span>浏览器标签页标题与每页显示条数</span></p>
+    </div>
+  </div>
+  <form id="personalizeForm" class="form-grid" novalidate>
+    <div class="form-row">
+      <label for="personalizeSiteTitle">浏览器标签页标题</label>
+      <input id="personalizeSiteTitle" type="text" maxlength="100" placeholder="{{ site_title }}" autocomplete="off">
+      <p class="muted">留空使用默认标题「{{ site_title }}」；仅替换浏览器标签页中显示的站点标题。</p>
+    </div>
+    <div class="form-row">
+      <label for="personalizePageSize">每页显示条数</label>
+      <input id="personalizePageSize" type="number" min="1" max="100" step="1" required>
+      <p class="muted">可填 1–100，默认 10；保存后应用到所有列表分页。</p>
+    </div>
+    <div class="form-actions form-row-wide">
+      <button type="button" class="btn" id="personalizeReset">恢复默认</button>
+      <button type="submit" class="btn btn-primary">保存</button>
+    </div>
+    <div class="form-row-wide" id="personalizeStatus" role="status" aria-live="polite"></div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/personalize.js') }}"></script>
+{% endblock %}

@@ -69,9 +69,6 @@
     function buildActionCell(account) {
       var td = document.createElement("td");
       td.className = "actions-cell";
-      var view = makeEl("a", "link", "查看");
-      view.href = "/manage/accounts/" + account.id;
-      td.appendChild(view);
 
       if (canEdit) {
         var reset = makeEl("a", "link", "重置密码");
@@ -102,6 +99,9 @@
         button.type = "submit";
         form.appendChild(button);
         td.appendChild(form);
+      }
+      if (!td.childNodes.length) {
+        td.appendChild(makeEl("span", "muted", "—"));
       }
       return td;
     }
@@ -160,8 +160,12 @@
       var mySeq = (seq += 1);
       var params = new URLSearchParams();
       params.set("page", String(state.page));
-      params.set("page_size", "10");
       if (state.q) params.set("q", state.q);
+      var pageSize =
+        window.ClassMatePersonalize && window.ClassMatePersonalize.getPageSize
+          ? window.ClassMatePersonalize.getPageSize()
+          : 10;
+      params.set("page_size", String(pageSize));
       if (state.type) params.set("type", state.type);
       if (state.active) params.set("active", state.active);
 

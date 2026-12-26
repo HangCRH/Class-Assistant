@@ -1,7 +1,6 @@
 <section class="card">
   <div class="card-head">
     <div>
-      <a class="link" href="{{ url_for('manage_roles') }}">← 返回角色权限</a>
       <h2>新建角色</h2>
       <p><span>创建后默认不拥有任何权限，可再进入权限矩阵配置</span></p>
     </div>
@@ -17,7 +16,7 @@
       <textarea id="description" name="description" maxlength="200" rows="3">{{ form.description }}</textarea>
     </div>
     <div class="form-actions form-row-wide">
-      <a class="btn" href="{{ url_for('manage_roles') }}">取消</a>
+      <button type="button" class="btn" data-back>取消</button>
       <button type="submit" class="btn btn-primary">创建角色</button>
     </div>
   </form>

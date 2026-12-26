@@ -12,6 +12,7 @@ from services.permissions import (
     PERMISSION_CATALOG,
     SYSTEM_ROLE_DEFAULTS,
     expand_perms,
+    load_implications,
 )
 
 SYSTEM_ROLES = [
@@ -19,6 +20,31 @@ SYSTEM_ROLES = [
     ("admin", "管理员", "系统内置角色，默认拥有全部教学业务权限"),
     ("user", "普通用户", "系统内置角色，仅拥有基线只读权限"),
 ]
+
+DEFAULT_PERMISSION_IMPLICATIONS = (
+    ("rollcall.use", "rollcall.view"),
+    ("homework.manage", "homework.view"),
+    ("homework.record", "homework.view"),
+    ("homework.export", "homework.view"),
+    ("grades.manage", "grades.view"),
+    ("grades.record", "grades.view"),
+    ("class.edit", "class.view"),
+    ("account.create", "account.view"),
+    ("account.edit", "account.view"),
+    ("account.assign_role", "account.view"),
+    ("role.create", "role.view"),
+    ("role.edit", "role.view"),
+    ("role.grant", "role.view"),
+    ("role.delete", "role.view"),
+    ("settings.edit", "settings.view"),
+)
+
+DEFAULT_GRADE_LEVELS = (
+    ("优秀", 90.0),
+    ("良好", 80.0),
+    ("及格", 60.0),
+    ("不及格", 0.0),
+)
 
 SURNAMES = [
     "赵", "钱", "孙", "李", "周", "吴", "郑", "王", "冯", "陈",
@@ -33,6 +59,18 @@ GROUPS = ["第一组", "第二组", "第三组", "第四组", "第五组"]
 
 
 def init_system_data(conn):
+    catalog_keys = [item["key"] for item in PERMISSION_CATALOG]
+    existing_keys = {
+        row["key"]
+        for row in conn.execute("SELECT key FROM permissions").fetchall()
+    }
+    is_fresh = not existing_keys
+    new_keys = set(catalog_keys) - existing_keys
+    placeholders = ",".join("?" for _ in catalog_keys)
+    conn.execute(
+        "DELETE FROM permissions WHERE key NOT IN (" + placeholders + ")",
+        catalog_keys,
+    )
     for item in PERMISSION_CATALOG:
         conn.execute(
             "INSERT INTO permissions (key, name, group_name, description) VALUES (?, ?, ?, ?) "
@@ -40,22 +78,45 @@ def init_system_data(conn):
             "group_name = excluded.group_name, description = excluded.description",
             (item["key"], item["name"], item["group_name"], item["description"]),
         )
+    implication_count = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM permission_implications"
+    ).fetchone()["cnt"]
+    for permission_key, implied_key in DEFAULT_PERMISSION_IMPLICATIONS:
+        if is_fresh or implication_count == 0 or permission_key in new_keys:
+            conn.execute(
+                "INSERT OR IGNORE INTO permission_implications (permission_key, implied_key) VALUES (?, ?)",
+                (permission_key, implied_key),
+            )
+    implications = load_implications(conn)
     for code, name, description in SYSTEM_ROLES:
         existing = conn.execute(
-            "SELECT 1 FROM roles WHERE code = ?", (code,)
+            "SELECT id FROM roles WHERE code = ?", (code,)
         ).fetchone()
+        defaults = SYSTEM_ROLE_DEFAULTS.get(code) or []
         if existing is not None:
+            if code == "admin" and new_keys:
+                for key in sorted(expand_perms(defaults, implications)):
+                    if key in new_keys:
+                        conn.execute(
+                            "INSERT OR IGNORE INTO role_permissions (role_id, permission_key) VALUES (?, ?)",
+                            (existing["id"], key),
+                        )
             continue
         cursor = conn.execute(
             "INSERT INTO roles (code, name, description, is_system, created_at) VALUES (?, ?, ?, 1, ?)",
             (code, name, description, now_text()),
         )
         role_id = cursor.lastrowid
-        defaults = SYSTEM_ROLE_DEFAULTS.get(code) or []
-        for key in sorted(expand_perms(defaults)):
+        for key in sorted(expand_perms(defaults, implications)):
             conn.execute(
                 "INSERT INTO role_permissions (role_id, permission_key) VALUES (?, ?)",
                 (role_id, key),
+            )
+    if conn.execute("SELECT COUNT(*) AS cnt FROM grade_levels").fetchone()["cnt"] == 0:
+        for name, min_score in DEFAULT_GRADE_LEVELS:
+            conn.execute(
+                "INSERT OR IGNORE INTO grade_levels (name, min_score) VALUES (?, ?)",
+                (name, min_score),
             )
     conn.commit()
 
@@ -112,8 +173,6 @@ def seed_demo(conn):
         "class_term": "2026-2027 学年第一学期",
         "class_school": "示例中学",
         "class_note": "演示数据，仅供功能展示",
-        "site_title": "ClassMate 班级助手",
-        "page_size_default": "10",
     }
     for key, value in settings_values.items():
         conn.execute(

@@ -20,7 +20,7 @@ ClassMate 的整体功能规格。本文档覆盖完整的功能结构、页面�
 | 原则 | 说明 |
 |---|---|
 | 子页面单一职责 | 「一览」和「添加 / 录入」拆成独立路由，不在同一页既列数据又放长表单 |
-| 统一的分组 + 分页模式 | 所有列表页都用「顶部筛选 chip（带数量）+ 列表 + 分页条」 |
+| 统一的分组 + 分页模式 | 所有列表页都用「顶部筛选 chip（带数量）+ 列表 + 分页条」；作业与成绩使用统一的多选筛选栏（科目标签页 / 分组标签页，无「全部」，默认全选） |
 | 权限不足显式提示 | 任何页面权限不足都不跳整页 403：保留侧边栏 / 模块标签栏，只在右侧内容区显示「你没有权限查看此页面」 |
 | 数据只有一个入口 | 学生资料维护放在班级设置，账号登录信息放在账号管理；避免两处同时增删改同一条数据 |
 | 管理中心合并为标签页 | 侧边栏只保留一个「管理中心」入口，内部用顶部 tab 分成 4 个子页面，每个子页面独立路由、独立权限 |
@@ -32,7 +32,7 @@ ClassMate 的整体功能规格。本文档覆盖完整的功能结构、页面�
   - `班级设置`：班级信息（班级名、学年学期等）、**学生资料**（学号 / 姓名 / 分组 / 必点系数）、**教师资料**（用户名 / 科目 / 账号类型）；
   - `账号管理`：登录相关（用户名、密码重置、启用 / 停用、角色分配）；
   - `角色权限`：角色与权限矩阵；
-  - `系统设置`：系统级基础配置与系统信息。
+  - `系统信息`：只读系统信息；`个性化`：浏览器标签页标题与每页显示条数（1–100，默认 10）。
 - **学生账号已支持登录**：学生账号必须关联一名在册学生、只能分配「普通用户」角色；登录后进入个人首页，查看本人基础信息、作业、成绩与点名记录，不显示管理员模块入口。
 - **子页面的 403 文案统一**：`你没有权限查看此页面`。菜单和按钮隐藏属于交互层，后端仍按权限键拦截。
 
@@ -45,10 +45,11 @@ ClassMate 的整体功能规格。本文档覆盖完整的功能结构、页面�
 | 首页 | `/` | 已登录 |
 | 我的信息 | `/students/<关联学生 id>` | 学生账号且已关联学生 |
 | 学生名单 | `/students` | 已登录（公开只读） |
-| 加权点名 | `/rollcall` | `can("rollcall.view")` |
+| 随机点名 | `/rollcall` | `can("rollcall.view")` |
 | 作业统计 | `/homework` | `can("homework.view")` |
 | 成绩分析 | `/grades` | `can("grades.view")` |
-| 管理中心 | `/manage` | 任意一个管理中心权限：`can("account.view") or can("role.view") or can("settings.view") or can("class.view")` |
+| 个性化 | `/personalize` | 所有已登录账号（左侧「设置 → 个性化」） |
+| 管理中心 | `/manage` | 任意一个管理中心权限：`can_access_class() or can("account.view") or can("role.view") or can("settings.view")` |
 
 说明：管理中心合并前分别是「账号管理 / 角色权限 / 系统配置」，本轮新增「班级设置」并合并为一个入口。旧的独立菜单去掉，统一从管理中心进入。
 
@@ -62,16 +63,16 @@ ClassMate 的整体功能规格。本文档覆盖完整的功能结构、页面�
 |---|---|---|---|
 | 首页 | 无 | `/` | 单页概览，不分标签 |
 | 学生名单 | 无 | `/students` | 顶部的「全部 / 第一组 / 第二组…」是**筛选 chip**，不是标签页 |
-| 加权点名 | 无 | `/rollcall` | 单页 |
-| 作业统计 | 作业一览 / 添加作业 | `/homework`、`/homework/add` | 作业详情 `/homework/<id>` 从列表进入，不占标签位，带「返回作业一览」 |
+| 随机点名 | 无 | `/rollcall` | 单页 |
+| 作业统计 | 作业一览 / 添加作业 | `/homework`、`/homework/add` | 作业详情 `/homework/<id>` 与编辑 `/homework/<id>/edit` 从列表 / 详情进入，不占标签位，带「返回作业一览」 |
 | 成绩分析 | 成绩统计 / 录入成绩 / 成绩项设置 | `/grades`、`/grades/edit`、`/grades/exams` | 三个标签页共享成绩模块外壳 |
-| 管理中心 | 班级设置 / 账号管理 / 角色权限 / 系统设置 | `/manage/class`、`/manage/accounts`、`/manage/roles`、`/manage/settings` | `/manage` 默认跳到第一个有权限的标签页 |
-| 班级设置（页内二级标签） | 班级信息 / 学生管理 / 教师管理 | `/manage/class#class-info`、`#students`、`#teachers` | 页内三块，可用页内标签/锚点切换 |
+| 管理中心 | 班级设置 / 账号管理 / 角色权限 / 系统信息 | `/manage/class`、`/manage/accounts`、`/manage/roles`、`/manage/settings` | `/manage` 默认跳到第一个有权限的标签页 |
+| 班级设置 | 班级信息 / 学生管理 / 教师管理 | `/manage/class#class-info`、`#students`、`#teachers` | 页面纵向三个区块，通过锚点定位（不再使用页内标签） |
 
 补充约定：
 
 - 账号管理页的「添加账号」、角色权限页的「新建角色」/「权限矩阵」用页面按钮进入子页（`/manage/accounts/add`、`/manage/roles/add`、`/manage/roles/<id>/permissions`），**不占模块顶级标签位**，避免出现三四层嵌套标签。
-- 详情页不占标签位：学生详情 `/students/<id>` 从学生名单 / 学生管理进入；教师（账号）详情 `/manage/accounts/<id>` 从账号管理 / 教师管理进入，均带返回链接。
+- 详情页不占标签位：学生详情 `/students/<id>` 从学生名单 / 学生管理进入，带返回学生名单；教师（账号）详情 `/manage/accounts/<id>` 从账号管理 / 教师管理进入，从教师管理进入时带返回教师管理，其余返回依赖模块标签。
 - 标签页只展示当前账号有访问权限的项；无权限的标签不显示（直接输入 URL 时按 2.3 处理）。
 - 管理中心的标签页点击采用局部刷新（`X-Partial` + `history.pushState` + 顶部进度条），详见 8.1；其他模块标签页直接整页导航即可。
 - 所有标签页链接都是真实路由，支持刷新、收藏、浏览器后退。
@@ -91,7 +92,7 @@ ClassMate 的整体功能规格。本文档覆盖完整的功能结构、页面�
 | 场景 | 处理 |
 |---|---|
 | 无模块入口权限（无 `homework.view` 访问 `/homework`、无 `grades.view` 访问 `/grades`、无任何管理中心权限访问 `/manage` 等） | 侧边栏正常显示（无权限的菜单仍按规则隐藏），右侧内容区显示权限提示；不整页 403 |
-| 能进模块但缺标签页 / 子页权限（如无 `homework.create` 访问 `/homework/add`、无 `grades.edit` 访问 `/grades/edit`、无 `grades.exam.create` 访问 `/grades/exams`） | 保留模块标签栏，右侧内容区显示权限提示；其他有权限的标签仍可切换 |
+| 能进模块但缺标签页 / 子页权限（如无 `homework.manage` 访问 `/homework/add`、无 `grades.record` 访问 `/grades/edit`、无 `grades.manage` 访问 `/grades/exams`） | 保留模块标签栏，右侧内容区显示权限提示；其他有权限的标签仍可切换 |
 | 管理中心子页缺权限（如 `/manage/roles` 缺 `role.view`、`/manage/accounts/add` 缺 `account.create`、`/manage/roles/add` 缺 `role.create`、权限矩阵缺 `role.grant`） | 保留管理中心外壳与标签栏，右侧内容区显示权限提示 |
 | 独立详情页无权限（如 `/homework/<id>` 缺 `homework.view`） | 正常布局，右侧内容区显示权限提示 |
 | `/api/*` 接口无权限 | 沿用 [api.md](./api.md) 的 403 JSON |
@@ -158,9 +159,9 @@ wang
 
 | 区块 | 数据来源 | 展示条件 |
 |---|---|---|
-| 连续未交预警 | `homework.missing_streak(threshold=2)` 前 5 条 | `can("homework.view")` |
-| 有未交学生的作业 | 最近作业中未交人数 > 0 | `can("homework.view")` |
-| 待录入成绩的成绩项 | 缺少成绩记录的成绩项 | `can("grades.edit")` |
+| 连续未交预警 | `homework.missing_streak(threshold=2)` 前 5 条（`exempt` 无需提交跳过，不打断也不计入连续） | `can("homework.view")` |
+| 有未交学生的作业 | 最近作业中未交人数 > 0（无需提交不计入） | `can("homework.view")` |
+| 待录入成绩的成绩项 | 存在未录入成绩（未设置分数且未勾选缺考）的成绩项；缺考视为已录入 | `can("grades.record")` |
 | 我的未交作业 | 学生本人对应 `submissions` 中未交作业 | 学生账号（已关联） |
 | 连续未交提醒 | 学生本人最近连续未交次数（≥ 2） | 学生账号（已关联） |
 | 我的加权总评 | 学生本人总评 | 学生账号（已关联） |
@@ -186,13 +187,13 @@ wang
 - 展示字段：姓名、学号、分组、被点次数；不显示头像，普通用户不显示必点系数与操作按钮。
 - 搜索：输入框按学号或姓名模糊搜索（`q` 参数，防抖 300ms），空串显示全部。
 - 分组 chip：`全部` + 各分组，带人数；点击后重置到第 1 页。
-- 分页：每页 10 人，通过 `GET /api/students` 局部刷新（协议见 [api.md](./api.md) 第 4 节与 5.1 节）。
+- 分页：每页条数由「个性化」设置（1–100，默认 10），通过 `GET /api/students` 局部刷新（协议见 [api.md](./api.md) 第 4 节与 5.1 节）。
 - 空状态：没有学生时显示「还没有学生」；无匹配时显示「没有找到匹配的学生」。
 - 页面布局与交互细节见 [frontend-pages.md](./frontend-pages.md) 3.4 节。
 
 ### 4.1 学生详情 `/students/<id>`
 
-- **入口**：点击学生名单中的学生卡片 / 姓名；班级设置 → 学生管理的行内「查看」。
+- **入口**：点击学生名单中的学生卡片 / 姓名；班级设置 → 学生管理点击学生姓名。
 - **权限**：
   - 基础信息：所有已登录账号可看（与学生名单公开只读一致）；
   - 点名 / 作业 / 成绩区块：分别需要 `rollcall.view` / `homework.view` / `grades.view`；
@@ -204,7 +205,7 @@ wang
 |---|---|---|
 | 基础信息 | 姓名、学号、分组、状态（在册）、必点系数（仅管理可见） | 基础信息公开；必点系数需 `student.edit` |
 | 点名情况 | 累计被点次数、最近点名记录 | `rollcall.view` |
-| 作业情况 | 已交 / 迟交 / 未交数量、连续未交次数、最近提交记录 | `homework.view` |
+| 作业情况 | 已交 / 迟交 / 未交 / 无需提交数量、连续未交次数、最近提交记录 | `homework.view` |
 | 成绩情况 | 加权总评、班级排名、各成绩项得分 | `grades.view` |
 | 操作 | 返回学生名单；「编辑资料」跳 `/manage/class#students` | `student.edit` 或 `student.create` |
 
@@ -214,114 +215,135 @@ wang
 
 ## 5. 作业模块
 
-拆分三个子页面，统一沿用「分组 chip + 分页」模式。页面线框图见 [frontend-pages.md](./frontend-pages.md) 3.6~3.8 节，写操作表单路由见 [api.md](./api.md) 9.1 节。
+拆分三个子页面，统一采用「顶部标签页 + 多选筛选栏 + 列表 + 分页」模式。页面线框图见 [frontend-pages.md](./frontend-pages.md) 3.6~3.8 节，写操作表单路由见 [api.md](./api.md) 9.1 节，多选筛选组件的统一行为见本文第 9 节。
 
 ### 5.1 作业一览 `/homework`
 
-- **权限**：查看需要 `homework.view`。
-- 顶部操作区：标题 + 「添加作业」按钮（`can("homework.create")` 才显示，点击进 `/homework/add`）。
-- 分组 chip（带数量），用于筛选作业状态或时间：
-  - 全部
-  - 进行中（截止日期 ≥ 今天）
-  - 已截止（截止日期 < 今天）
-  - 有未交（未交人数 > 0）
-- 列表按截止日期倒序，每行一项作业：
+- **权限**：查看需要 `homework.view`；「添加作业」标签需要 `homework.manage`；「导出预警」需要 `homework.export`。
+- 顶部标签页：作业一览 / 添加作业；页面顶部不放同名按钮。
+- 筛选栏位于标签页下方、列表上方，由多选筛选组件组成：
+  - 作业多选：按科目标签页分组选择，无「全部」选项，默认全选；对话框内有当前选中数量、标签页蓝色徽标数量、按个性化每页条数的分页、全选当前页 / 清空已选、跨页保留选择，取消不保存；
+  - 学生多选：按分组标签页分组，支持分组全选与逐个学生选择，默认全选；
+  - 状态多选 chips：进行中（截止日期 ≥ 今天）/ 已截止（截止日期 < 今天）/ 有未交（未交人数 > 0），**无「全部」**，默认全选。
+- 应用筛选后重置到第 1 页；筛选参数写入 URL 查询参数，支持刷新与浏览器后退保留。
+- 列表按截止日期倒序，只显示当前选中的作业；提交统计基于当前选中的作业与学生范围计算。每行一项作业：
 
 | 字段 | 说明 |
 |---|---|
 | 作业名称 | 点击进入 `/homework/<id>` |
-| 科目 | 科目标签；老数据为空时显示「未分科」 |
+| 科目 | 科目标签；历史空值显示「未分科」 |
 | 截止日期 | 如 2026-12-20 |
-| 提交统计 | 已交 / 迟交 / 未交 三个数字（颜色区分） |
-| 操作 | 「查看」进入详情；导出预警 CSV 入口（`can("homework.export")`） |
+| 提交统计 | 已交 / 迟交 / 未交 / 无需提交 四个数字（颜色区分；无需提交单独显示） |
 
-- 分页：每页 10 条，排序按截止日期倒序 + `id` 兜底。
-- 无作业时显示空状态「还没有作业，点击右上角添加」。
-- 导出入口：`/homework/export.csv` 链接，权限 `homework.export`。
+- 分页：每页条数由「个性化」设置（默认 10），排序按截止日期倒序 + `id` 兜底。
+- 无作业时显示空状态「还没有作业」，有 `homework.manage` 时引导去添加。
+- 导出入口：`/homework/export.csv` 链接，URL 携带当前选中的作业与学生；权限 `homework.export`。CSV 内容与文件名仍包含班级信息（如「班级名称-作业预警.csv」）。
 
-### 5.2 添加作业 `/homework/add`
+### 5.2 添加 / 编辑作业 `/homework/add`、`/homework/<id>/edit`
 
-- **权限**：`homework.create`；能进入作业模块（有 `homework.view`）但缺少该权限时，保留作业模块标签栏，内容区显示内联 403「你没有权限查看此页面」。
-- 独立表单页：
+- **权限**：`homework.manage`；能进入作业模块（有 `homework.view`）但缺少该权限时，保留作业模块标签栏，内容区显示内联 403「你没有权限查看此页面」。非本人任教学科的操作还需 `homework.subject.other`。
+- 添加与编辑共用表单结构（`templates/homework_add.html` 与 `templates/homework_edit.html`）：
 
 | 字段 | 校验 |
 |---|---|
 | 作业名称 | 必填，最长 100 字符 |
-| 科目 | 必填，最长 50 字符；默认读取教师账号 `accounts.subject`，无 `homework.subject.other` 权限时固定为本人科目，有权限时可修改为其他科目 |
+| 科目 | 必填，最长 50 字符；默认读取教师账号 `accounts.subject`。无 `homework.subject.other` 时固定为本人科目（编辑时不可改成其他科目）；有权限时可修改为任意科目 |
 | 截止日期 | 必填，日期输入 |
 | 说明（可选） | 最长 500 字符 |
 
+- 科目限制对所有写操作生效：无 `homework.subject.other` 时，只能对科目等于账号本人任教学科的作业执行新增 / 修改 / 删除 / 录入提交状态；账号未设置任教学科（科目为空）时不能写入任何科目；有该权限时可操作任意科目。无权限时编辑 / 删除按钮隐藏或禁用，后端再次校验。
 - 教师账号未设置科目且没有 `homework.subject.other` 权限时阻止添加，提示联系管理员设置教师科目。
-- 提交成功：重定向回 `/homework` 并 flash「已添加作业」。
-- 页面左上提供「返回作业一览」链接。
-- 已存在时必须校验同名作业？默认允许重名，但可在提交后提示；本阶段不强制唯一。
+- 添加成功：重定向回 `/homework` 并 flash「已添加作业」；编辑成功：重定向回 `/homework/<id>` 并 flash「作业已更新」。
+- 默认允许同名作业，本阶段不强制唯一。
 
 ### 5.3 作业详情 `/homework/<id>`
 
-- **权限**：查看 `homework.view`；保存提交状态 `homework.edit`。
-- 顶部：返回链接、作业名称、截止日期、已交 / 迟交 / 未交人数统计。
-- 分组 chip：全部 / 已交 / 迟交 / 未交（带人数），点击后当前页筛选对应状态的学生。
-- 学生列表分页（每页 20 人）：学号、姓名、提交状态单选按钮；无 `homework.edit` 时单选只读、不显示保存按钮。
+- **权限**：查看 `homework.view`；保存提交状态 `homework.record`；编辑 / 删除作业 `homework.manage`。非本人任教学科还需 `homework.subject.other`（无权限时对应按钮隐藏或禁用，后端再次校验）。
+- 页面绑定单个作业；顶部提供作业选择器，切换时跳转到对应 `/homework/<id>`。
+- 顶部：返回链接、作业名称、截止日期、科目、说明、编辑 / 删除入口，以及当前学生筛选范围内已交 / 迟交 / 未交 / 无需提交人数统计。
+- 编辑入口进入 `/homework/<id>/edit`；删除提交到 `POST /homework/<id>/delete`，需 `confirm` 二次确认，删除作业会级联删除该作业的全部提交记录。
+- 学生多选筛选（按分组标签页）位于筛选栏；筛选学生后列表行与状态计数按选中学生重新计算。无「全部」选项，默认全选；显式清空表示不选任何学生。
+- 状态筛选为多选 chips（无「全部」，默认全选）：已交 / 迟交 / 未交 / 无需提交，带人数；点击应用后重置到第 1 页。
+- 学生列表分页（条数由「个性化」设置，默认 10）：学号、姓名、提交状态单选按钮（已交 / 迟交 / 未交 / 无需提交）；无 `homework.record` 时单选只读、不显示保存按钮。
 - 保存按钮：只提交当前页；表单隐藏 `page` 与当前筛选状态，保存后回到原筛选页。
 - 从未记录的学生默认显示「未交」。
+- 提交状态与统计口径：`submitted` 已交、`late` 迟交、`missing` 未交、`exempt` 无需提交。无需提交不计入未交人数，并在连续未交统计中跳过（不打断也不计入连续次数），在统计中单独计数。
 
 ## 6. 成绩模块
 
-同样拆成「统计一览」与「录入 / 设置」子页面。页面线框图见 [frontend-pages.md](./frontend-pages.md) 3.9~3.11 节。
+同样拆成「统计一览」「录入成绩」「成绩项设置」子页面。页面线框图见 [frontend-pages.md](./frontend-pages.md) 3.9~3.11 节。成绩统计与录入页共用多选筛选栏（成绩项按科目标签页、学生按分组标签页），无「全部」选项，默认全选；筛选参数写入 URL 查询参数，便于刷新 / 后退保持。
 
 ### 6.1 成绩统计 `/grades`
 
-- **权限**：`grades.view`。
-- 顶部操作区：「录入成绩」按钮（`can("grades.edit")` 显示，跳 `/grades/edit`）；「成绩项设置」按钮（`can("grades.exam.create")` 显示，跳 `/grades/exams`）。
-- 统计卡片：平均分、最高分、最低分、及格率、优秀率（按当前科目 / 分组筛选范围计算）。
-- 科目筛选 chip：全部 + 各科目（带成绩项数量）；选择某科目后只使用该科目的成绩项计算总评、排名、统计与分布。
-- 分组 chip：
-  - 全部学生
-  - 各分组（第一组 / 第二组 ... 带人数）
-- 成绩列表：排名、学号、姓名、各成绩项（表头带科目标签）、加权总评、等级（如优秀 / 及格 / 不及格）；分页每页 20 人。
-- 缺项显示 `—`；总评按剔除缺项后重算分母。
-- 分数段分布横条图保留，放在列表下方或右侧，随筛选范围变化。
-- 排名使用竞赛排名法（1, 2, 2, 4）。
+- **权限**：`grades.view`；「录入成绩」标签需要 `grades.record`；「成绩项设置」标签需要 `grades.manage`。
+- 筛选栏位于标签页下方、统计卡片上方：
+  - 成绩项多选（按科目标签页分组，无「全部」，默认全选）；
+  - 学生多选（按分组标签页分组，支持分组全选与逐个选择，默认全选）；
+  - 计算方式下拉：自动 `auto` / 原始加权 `raw` / 归一化 `normalized`；
+  - 「计入附加分」复选框（`bonus=1|0`）。
+- 查询参数：`exams`、`students`（多选 id，缺省表示默认全选，显式空值表示不选任何项）、`mode`、`bonus`；点击应用后重置到第 1 页。多选成绩项控制参与计算的科目 / 成绩项范围（不另设单独科目筛选，按科目标签页选成绩项即可）。
+- 计算口径：
+  - 成绩单元格：分数 `score`、附加分 `bonus`、缺考 `absent`；有效分 = `score + bonus`（计入附加分时）；附加分不封顶，总评可超过 100；
+  - 缺考按 0 分计入该成绩项权重；未录入（无成绩记录或分数为空且未缺考）不参与总评，权重不计入，按参与项重算分母；缺考视为已录入，不计入待录入；
+  - 自动模式：若所选成绩项 `max_score` 全部相同，使用原始加权平均 `sum(有效分 × 权重) / sum(权重)`；否则将每项归一化到 100：`有效分 / max_score × 100` 后再加权平均；
+  - `raw` 模式始终使用原始加权平均；`normalized` 模式始终先按满分归一化到 100 再加权平均；
+  - 总评保留 1 位小数；排名使用竞赛排名法（1, 2, 2, 4），班级排名按全班总评计算，筛选学生只影响显示与统计范围。
+- 概览：只统计有总评的学生（至少参与了一个成绩项，即存在分数或已勾选缺考）；显示平均分、最高分、最低分；每个自定义成绩等级生成一张动态卡片（该等级人数 + 占比）；固定及格率 / 优秀率卡片移除。
+- 分布：按自定义成绩等级依次分段显示人数与横条图，条宽按最大人数归一化；放在列表下方或侧边，随筛选变化。
+- 自定义等级：默认 `优秀 ≥ 90`、`良好 ≥ 80`、`及格 ≥ 60`、`不及格 < 60`；总评从最高等级开始匹配第一个 `总评 >= min_score` 的等级，最高等级无上限；至少保留一个等级。
+- 成绩列表：排名、学号、姓名、各成绩项（表头带科目标签与满分信息）、加权总评、等级；未录入显示 `—`，缺考以缺考标记显示（按 0 分计入权重）；分页条数由「个性化」设置（默认 10）。
+- 页面默认计算方式与是否计入附加分读取 `settings` 的 `grade_formula_mode`（默认 `auto`）与 `grade_include_bonus`（默认 `1`），可在查询参数临时切换。
 
 ### 6.2 录入成绩 `/grades/edit`
 
-- **权限**：`grades.edit`；有 `grades.view` 但无该权限时，保留成绩模块标签栏，内容区显示内联 403「你没有权限查看此页面」。
-- 顶部：返回链接、「保存成绩」按钮。
-- 顶部有科目筛选 chip（全部 / 各科目）与成绩项筛选 chip（全部 / 当前科目下各成绩项，带科目标签与权重）；切换科目后只显示该科目的成绩项。
-- 列表分页（每页 20 人）：学号、姓名、输入框（0~100，留空表示缺考）。
-- 保存后重定向回同一页 / 同一筛选。
-- 校验：非数字、超出 0~100 拒绝并 flash 提示。
+- **权限**：`grades.record`；有 `grades.view` 但无该权限时，保留成绩模块标签栏，内容区显示内联 403「你没有权限查看此页面」。非本人任教学科还需 `grades.subject.other`。
+- 筛选栏位于标签页下方：成绩项多选（科目标签页，默认全选，无「全部」）与学生多选（分组标签页，默认全选，无「全部」）；查询参数 `exams`、`students`，应用后重置到第 1 页。
+- 列表分页（条数由「个性化」设置，默认 10）：学号、姓名、每个选中成绩项一个录入单元格。
+- 每个单元格包含：
+  - 分数输入框：范围 `min_score`（默认 0，仅做输入下限校验）~ `max_score`（默认 100）；
+  - 附加分输入框：仅当该成绩项 `bonus_max > 0` 时显示，范围 0~`bonus_max`；
+  - 「缺考」复选框：勾选后清空并禁用分数 / 附加分输入框；
+  - 留空且未勾选缺考 = 未录入。
+- 保存表单提交 `score_<exam_id>_<student_id>`、`bonus_<exam_id>_<student_id>`、`absent_<exam_id>_<student_id>` 字段；只保存当前页提交的单元格，保存后重定向回同一页 / 同一多选筛选。
+- 校验：非数字拒绝；分数低于 `min_score` 或超过 `max_score` 拒绝；附加分为负或超过 `bonus_max` 拒绝；保存失败 flash 提示且不写入。
+- 非本人任教学科的成绩项受 `grades.subject.other` 限制（输入框禁用、后端拒绝）。
+- 还没有成绩项时提示先到「成绩项设置」添加。
 
 ### 6.3 成绩项设置 `/grades/exams`
 
-- **权限**：`grades.exam.create`；有 `grades.view` 但无该权限时，保留成绩模块标签栏，内容区显示内联 403「你没有权限查看此页面」。
-- 展示现有成绩项名称、科目标签、权重，并按科目分别检查权重合计是否为 1（不等时提示但不强制阻止）。
-- 可新增成绩项：名称必填、同一科目下不重名、科目必填、权重 > 0；科目默认读取教师账号 `accounts.subject`，无 `grades.subject.other` 权限时固定本人科目，有权限时可改为其他科目；未设置科目且无权限时阻止添加。
-- 返回成绩统计链接。
+- **权限**：`grades.manage`；有 `grades.view` 但无该权限时，保留成绩模块标签栏，内容区显示内联 403「你没有权限查看此页面」。非本人任教学科的成绩项操作还需 `grades.subject.other`（按钮隐藏 / 禁用，后端再次校验）。
+- 页面自上而下分三块：
+  1. **全局成绩配置**：默认计算方式下拉（`auto` / `raw` / `normalized`）、是否计入附加分复选框，并用通俗文字说明当前公式（满分相同用原始加权，否则归一化到 100；缺考按 0 分计入，未录入不参与）。提交到 `POST /grades/config`，写入 `grade_formula_mode` / `grade_include_bonus`。
+  2. **成绩等级管理**：列出各等级名称与最低分，可修改名称 / 最低分、新增等级、删除等级（需确认）；至少保留一个等级，最高等级无上限；提交到 `/grades/levels/add`、`/grades/levels/<id>/edit`、`/grades/levels/<id>/delete`。
+  3. **成绩项 CRUD 表格**：行内编辑名称、科目、权重 `weight`、最低分 `min_score`（默认 0）、满分 `max_score`（默认 100）、附加分上限 `bonus_max`（默认 0）；删除需 `confirm` 确认并级联删除该成绩项的全部成绩；底部为新增成绩项表单。
+- 成绩项校验：名称必填、同一科目下不重名、科目必填、权重 > 0；`min_score < max_score`，`bonus_max >= 0`。
+- 科目限制：无 `grades.subject.other` 时只能新增 / 修改 / 删除本人任教学科的成绩项，且不能把成绩项改到其他科目；账号未设置任教学科时不能写入；有权限时可操作任意科目。
+- 按科目分别提示权重合计（如「科目「X」权重合计为 Y%，建议调整为 100%」），不等于 1 时提示但不强制阻止。
 
-## 7. 加权点名 `/rollcall`
+## 7. 随机点名 `/rollcall`
 
 本轮不拆分，保持现状。页面线框图见 [frontend-pages.md](./frontend-pages.md) 3.5 节，接口响应见 [api.md](./api.md) 5.3 节。
 
 - **权限**：查看 `rollcall.view`，执行 `rollcall.use`（隐含 `rollcall.view`）。
 - **页面结构**：
   - 顶部「开始点名」按钮，点击调用 `POST /api/rollcall`，成功后更新本页，不整页刷新；
-  - 抽中结果卡：姓名、学号、分组、本次权重与概率；
+  - 抽中结果卡：姓名、学号、分组，以及抽取后的已点次数、欠点度、权重与下次抽取概率；
   - 候选池表格：候选学生、被点次数、欠点度、权重（CSS 横条）、概率，按权重降序；
   - 被点次数榜：按被点次数倒序展示前 12 名，观察分配是否均衡；
   - 最近点名记录：最近 15 条。
 - **加权算法**：
 
 ```
-d_i = 平均被点次数 − 该生被点次数            # 欠点度
+d_i = 在册学生平均被点次数 − 该生被点次数      # 欠点度
 w_i = clamp(1 + 0.5 × d_i, 0.2, 5) × 必点系数
 p_i = w_i / Σ w_i
-候选集 = 在册学生 − 最近 5 次内被点过的学生
+候选集 = 在册学生 − 最近 5 条在册学生点名记录中出现过的学生
 ```
 
   - 记忆窗口默认 5；候选集为空时逐步缩短窗口，保证有人可抽；
+  - 平均被点次数只统计在册学生，已移出学生的历史记录不计入平均值；
   - 下限 0.2 防止冷门学生概率趋近 0；
-  - 每次成功点名写入一条 `call_records`。
+  - 每次成功点名写入一条 `call_records`，写入后重新计算候选池、平均被点次数与抽中学生状态再返回前端。
 - **交互与边界**：
   - 无 `rollcall.use` 时「开始点名」按钮禁用或隐藏，并提示无点名权限；
   - 按钮点击后禁用，直到响应返回，防止连点写入多条记录；
@@ -335,7 +357,7 @@ p_i = w_i / Σ w_i
 ### 8.1 容器布局
 
 - 侧边栏只显示一个「管理中心」菜单项。
-- 进入 `/manage` 后显示二级 tab：班级设置 / 账号管理 / 角色权限 / 系统设置；每个 tab 对应独立路由，刷新后保持在当前子页面。
+- 进入 `/manage` 后显示二级 tab：班级设置 / 账号管理 / 角色权限 / 系统信息；每个 tab 对应独立路由，刷新后保持在当前子页面。
 - 四个 tab 共享同一套 HTML 外壳。当前账号无权限的 tab **不整页跳 403**：tab 栏正常显示，点击或直达时只在右侧内容区渲染内联提示「你没有权限查看此页面」，其余有权限的 tab 仍可切换。
 - 若当前账号一个管理中心权限都没有，侧边栏不显示管理中心；直接访问 `/manage` 时保留页面布局，只在右侧内容区显示「你没有权限查看此页面」。
 
@@ -371,12 +393,13 @@ p_i = w_i / Σ w_i
 | 学年 / 学期 | 如「2026-2027 学年第一学期」 |
 | 学校 / 备注（可选） | 最长 200 字符 |
 
-- 保存后 flash 提示，数据写入 `settings` 表或独立 `class_info` 表（推荐复用 `settings` 键值，如 `class_name`、`class_term`、`class_school`、`class_note`）。
+- 保存后 flash 提示，数据写入 `settings` 表（`class_name`、`class_term`、`class_school`、`class_note`）。
+- 落实情况：班级名称、学年学期、学校显示在首页顶栏副标题；班级备注显示在首页账号卡片底部；班级名称和学年学期进入首页浏览器标题；作业预警 CSV 导出在开头写入四项班级信息（有值才写）并使用「班级名称-作业预警.csv」文件名；`GET /api/class/info` 读取四项。
 
 #### 学生管理
 
-- 权限：进入班级设置页面需 `class.view`；新增 `student.create`；编辑 `student.edit`；移出 `student.delete`。
-- 列表：分组 chip + 分页，每页 10 人；显示学号、姓名、分组、必点系数、状态。
+- 权限：查看班级信息 / 教师管理需 `class.view`；拥有任一 `student.*` 权限（`student.create` / `student.edit` / `student.delete`）也可进入班级设置并只显示学生管理区块；新增 `student.create`；编辑 `student.edit`；移出 `student.delete`。
+- 列表：分组 chip + 分页，每页条数由「个性化」设置（默认 10）；显示学号、姓名、分组、必点系数、状态。
 - 操作：
   - 添加学生（弹出或行内表单）：学号、姓名、分组、必点系数；
   - 编辑：修改姓名、分组、必点系数；
@@ -397,7 +420,7 @@ p_i = w_i / Σ w_i
 ### 8.3 账号管理 `/manage/accounts`
 
 - 权限：`account.view`；操作按 `account.create`、`account.edit`、`account.assign_role`。
-- 沿用现有设计：分组 chip（全部 / 教师 / 学生 / 启用 / 停用）+ 分页，每页 10 个。
+- 沿用现有设计：分组 chip（全部 / 教师 / 学生 / 启用 / 停用）+ 分页，每页条数由「个性化」设置（默认 10）。
 - 列表列：用户名、账号类型、角色、状态、操作（重置密码 / 启停 / 调整角色）。
 - 管理员按防提权规则只能看到、操作权限不超过自己的账号；不能操作超级管理员账号（超管除外）。
 - 添加账号表单独立子页面 `/manage/accounts/add`，需要 `account.create`；有 `account.view` 但无该权限时保留管理中心外壳，内容区显示内联 403。账号类型切换为学生时显示「关联学生」下拉并隐藏科目，角色下拉只保留「普通用户」；关联学生必须是在册且未被其他账号关联的学生。
@@ -407,18 +430,21 @@ p_i = w_i / Σ w_i
 
 - 权限：`role.view`；新增 `role.create`、编辑资料 `role.edit`、权限矩阵 `role.grant`、删除 `role.delete`。
 - 内容与现有设计一致：
-  - 角色列表（名称、系统 / 自定义、权限数量、账号数、操作）；
+  - 角色列表（系统角色与自定义角色合并显示，名称、系统 / 自定义、权限数量、账号数、操作）；
   - 新建自定义角色子页面 `/manage/roles/add`（`role.create`）；
   - 权限矩阵编辑 `/manage/roles/<id>/permissions`（`role.grant`），按模块分组勾选，自动处理隐含权限；
   - 防提权规则：不能授予自己没有的权限，非超管不可见 / 不可改超管和比自己权限大的角色，不能改自己所属角色权限。
-- 系统角色（`super_admin` / `admin` / `user`）不可删除、不可改名，`super_admin` 权限只读。
+- 系统角色（`super_admin` / `admin` / `user`）不可删除；名称与说明可编辑（需 `role.edit` 且目标可管理），`super_admin` 权限只读，`admin` / `user` 权限仅超级管理员可修改。
 
-### 8.5 系统设置 `/manage/settings`
+### 8.5 系统信息 `/manage/settings`
 
-- 权限：查看 `settings.view`，保存 `settings.edit`。
-- 内容：系统级配置（站点标题、默认每页条数）、系统信息（数据库文件、账号总数、版本号）。
-- 站点标题 `site_title` 保存后立即应用到所有页面 `<title>`，以及登录 / 初始化 / 错误页的品牌文字。
-- 与班级设置区分：班级信息属于日常教学配置；系统设置偏向部署 / 全局参数，不对普通管理员开放。
+- 权限：查看 `settings.view`（`settings.edit` 保留为预留权限，当前页面无可编辑项）。
+- 内容：只读系统信息（数据库文件、账号总数、版本号）。
+- 不再提供站点标题与每页条数表单；这两项改为浏览器本地「个性化」数据：
+  - 左侧导航「设置 → 个性化」（`/personalize`，所有已登录账号可见）；
+  - 浏览器标签页标题：`localStorage["classmate-site-title"]`，仅替换各页面浏览器标题中的默认站点标题；
+  - 每页显示条数：`localStorage["classmate-page-size"]`，范围 1–100，默认 10，并同步 cookie `classmate_page_size` 供服务端分页读取；
+  - 系统信息与个性化设置互相独立，个性化不影响其他账号。
 
 ### 8.6 快捷跳转
 
@@ -428,15 +454,10 @@ p_i = w_i / Σ w_i
 |---|---|---|---|
 | 学生名单 `/students` | 管理学生 | `/manage/class#students` | `student.create` 或 `student.edit` |
 | 班级设置 → 学生管理 | 查看公开名单 | `/students` | 已登录 |
-| 班级设置 → 教师管理 | 账号与登录设置 | `/manage/accounts?type=teacher` | `account.view` |
-| 班级设置 → 教师管理 | 角色权限设置 | `/manage/roles` | `role.view` |
-| 班级设置 → 班级信息 | 系统设置 | `/manage/settings` | `settings.view` |
 | 账号管理 `/manage/accounts` | 管理教师资料 | `/manage/class#teachers` | `class.view` |
-| 账号管理 `/manage/accounts` | 角色权限 | `/manage/roles` | `role.view` |
-| 角色权限 `/manage/roles` | 账号管理 | `/manage/accounts` | `account.view` |
-| 首页账号信息区 | 班级设置 / 账号管理 / 系统设置 | 对应 `/manage/*` | 对应 `*.view` 权限 |
-| 作业一览 `/homework` | 添加作业 | `/homework/add` | `homework.create` |
-| 成绩统计 `/grades` | 录入成绩 / 成绩项设置 | `/grades/edit`、`/grades/exams` | `grades.edit` / `grades.exam.create` |
+| 首页账号信息区 | 班级设置 / 账号管理 / 系统信息 | 对应 `/manage/*` | 对应 `*.view` 权限 |
+| 作业统计标签 | 添加作业 | `/homework/add` | `homework.manage` |
+| 成绩分析标签 | 录入成绩 / 成绩项设置 | `/grades/edit`、`/grades/exams` | `grades.record` / `grades.manage` |
 
 实现约定：
 
@@ -447,20 +468,20 @@ p_i = w_i / Σ w_i
 
 ### 8.7 教师 / 账号详情 `/manage/accounts/<id>`
 
-- **入口**：账号管理列表点击用户名 / 「查看」；班级设置 → 教师管理行内「查看」。
+- **入口**：账号管理列表或班级设置 → 教师管理点击用户名。
 - **权限**：需要 `account.view`，且目标账号在当前账号的可管理范围内（角色有效权限 ⊆ 操作者，超级管理员账号仅超管可见）；不满足时保留布局，在右侧内容区显示「你没有权限查看此页面」。
 - **页面内容**：
 
 | 区块 | 内容 | 权限 |
 |---|---|---|
 | 基础信息 | 用户名、账号类型（教师 / 学生）、科目（教师）、关联学生（学生）、角色名称、状态（启用 / 停用）、创建时间 | `account.view` |
-| 角色信息 | 角色名称、权限数量；「查看角色权限」链接跳 `/manage/roles` | 链接需 `role.view` |
+| 角色信息 | 角色名称、权限数量 | `account.view` |
 | 操作 | 编辑资料（科目；学生可修改关联学生）、重置密码、启用 / 停用 | `account.edit` |
 | 调整角色 | 角色下拉（只列出可分配角色），受防提权规则约束 | `account.assign_role` |
 
 - 密码一栏永远不展示哈希；不存在或不可见的目标账号不泄露其存在，按无权限方式处理。
 - 教师详情与账号详情是同一页面：教师即 `type = 'teacher'` 的账号；后续开放学生账号后同样复用。
-- 操作成功后重定向回本详情页；返回链接指向来源列表（班级设置教师管理 / 账号管理）。
+- 操作成功后重定向回本详情页；从教师管理进入时顶部显示返回教师管理，从账号管理进入时使用管理中心顶部「账号管理」标签返回。
 - 页面线框图见 [frontend-pages.md](./frontend-pages.md) 3.14.1 节。
 
 ## 9. 统一的列表交互模式
@@ -480,10 +501,21 @@ p_i = w_i / Σ w_i
 ```
 
 - 分组 chip：带数量的横向筛选，点击后重置到第 1 页，使用当前筛选重新查总数。
-- 分页：每页条数固定（列表 10 / 成绩、作业明细 20 / 网格 10），显示总数、当前页、总页数。
+- 分页：每页条数统一由个人「个性化」设置（1–100，默认 10），显示总数、当前页、总页数；服务端分页从 cookie `classmate_page_size` 读取默认值，API 同时支持 `page_size` 查询参数。
 - 搜索框（如学生、账号）可选，放在标题右侧。
 - 空状态：无数据时说明原因 + 引导操作。
 - 所有操作按钮按权限显示；后端路由再次校验，无权限时按 2.3 的规则在右侧内容区显示「你没有权限查看此页面」，不整页跳 403。
+
+### 共享多选筛选组件
+
+作业与成绩模块（作业一览 / 作业详情 / 预警列表 / CSV 导出 / 成绩统计 / 录入成绩）共用同一套多选筛选组件（`templates/_*.html` 片段 + `static/js/multiselect.js`、`static/js/filters.js`）：
+
+- **位置**：模块标签页下方、统计卡片 / 列表上方；筛选栏显示当前已选摘要与「筛选」按钮，点击打开选择对话框。
+- **无「全部」选项**：每个维度默认全选；显式清空表示不选任何项（结果为空集），而不是回退为全选。
+- **分组标签页**：作业 / 成绩项按科目标签页分组；学生按分组标签页分组；每个标签页带蓝色徽标显示该组数量 / 已选数量。学生标签页支持「分组全选」与逐个学生勾选。
+- **选择对话框**：显示当前已选数量；支持「全选当前页」「清空已选」；支持跨页保留选择（翻页不会丢失已选）；对话框内分页使用当前账号的个性化每页条数；点击「应用」才生效，点击「取消」丢弃本次对话框内的修改。
+- **查询参数与状态**：多选结果以查询参数写入 URL，刷新与浏览器后退可保持；点击应用后重置到第 1 页。缺省参数表示默认全选，显式空值表示不选。
+- **状态多选 chips**：作业一览（进行中 / 已截止 / 有未交）与作业详情（已交 / 迟交 / 未交 / 无需提交）改为多选 chips，同样无「全部」，默认全选。
 
 ### 分页策略：两种承载方式，同一套协议
 
@@ -507,12 +539,12 @@ p_i = w_i / Σ w_i
 | 学生名单 `/students` | JS 局部刷新（`/api/students`） | 全部 + 各分组 | 10 |
 | 班级设置 → 学生管理 | 服务端分页 | 全部 + 各分组 + 启用状态 | 10 |
 | 班级设置 → 教师管理 | 服务端分页 | 全部 / 启用 / 停用 | 10 |
-| 作业一览 `/homework` | 服务端分页 | 全部 / 进行中 / 已截止 / 有未交 | 10 |
-| 作业详情 `/homework/<id>` | 服务端分页（POST 保存） | 全部 / 已交 / 迟交 / 未交 | 20 |
-| 成绩统计 `/grades` | 服务端分页 | 全部 + 各分组 | 20 |
-| 成绩录入 `/grades/edit` | 服务端分页（POST 保存） | 全部 + 各成绩项 | 20 |
+| 作业一览 `/homework` | 服务端分页 | 多选作业（科目标签页）+ 多选学生（分组标签页）+ 多选状态（进行中 / 已截止 / 有未交，无「全部」） | 10 |
+| 作业详情 `/homework/<id>` | 服务端分页（POST 保存） | 多选学生（分组标签页）+ 多选状态（已交 / 迟交 / 未交 / 无需提交，无「全部」） | 10 |
+| 成绩统计 `/grades` | 服务端分页 | 多选成绩项（科目标签页）+ 多选学生（分组标签页）+ 计算方式 / 是否计入附加分 | 10 |
+| 成绩录入 `/grades/edit` | 服务端分页（POST 保存） | 多选成绩项（科目标签页）+ 多选学生（分组标签页） | 10 |
 | 账号管理 `/manage/accounts` | JS 局部刷新（`/api/accounts`） | 全部 / 教师 / 学生 / 启用 / 停用 | 10 |
-| 角色权限 `/manage/roles` | 服务端分页 | 全部 / 系统 / 自定义 | 10 |
+| 角色权限 `/manage/roles` | 服务端分页 | —（系统角色与自定义角色合并显示） | 10 |
 | 首页待办与列表预览 | 不分页 | — | 最多 5~6 条，超出显示「查看全部」 |
 | 作业一览页的连续未交预警 | 不分页 | — | 最多显示前 10 条，完整数据用导出 CSV |
 | 名单 / 成绩等导出 | — | — | 按页循环拉取 |
@@ -520,7 +552,7 @@ p_i = w_i / Σ w_i
 **补充约定**：
 
 - 只有一页时不显示页码按钮或把页码禁用，但仍显示总数。
-- 服务端分页的 POST 表单必须带隐藏字段：`page`、当前 chip 筛选值；保存后 `redirect` 回同筛选同一页。
+- 服务端分页的 POST 表单必须带隐藏字段：`page`、当前多选筛选值（作业 / 成绩项 / 学生 / 状态）与计算方式；保存后 `redirect` 回同筛选同一页。
 - JS 分页修改了搜索框 / chip 时重置 `page = 1`；翻页请求带 `seq` 序号丢弃过期响应。
 - 不在同页混用两种方式：一个页面要么完全 JS 局部刷新，要么完全服务端分页。
 
@@ -535,14 +567,16 @@ p_i = w_i / Σ w_i
 | `students` | 学生资料 | `id`、`student_no`、`name`、`group_name`、`weight_mult`、`active` | `student_no` 唯一；`weight_mult` 默认 1.0；`active = 0` 表示软删除 |
 | `accounts` | 登录账号 | `id`、`username`、`password_hash`、`type`、`role_id`、`subject`、`student_id`、`active`、`created_at` | `username` 唯一；`type IN ('teacher','student')`；`role_id` 引用 `roles.id`；`student_id` 引用 `students.id` 且非空时唯一；密码只存哈希 |
 | `roles` | 角色 | `id`、`code`、`name`、`description`、`is_system`、`created_at` | `code`、`name` 唯一；`is_system = 1` 为系统角色不可删除 |
-| `permissions` | 权限目录 | `key`、`name`、`group_name`、`description` | `key` 为主键，如 `grades.edit` |
+| `permissions` | 权限目录 | `key`、`name`、`group_name`、`description` | `key` 为主键，如 `grades.record` |
 | `role_permissions` | 角色拥有的权限 | `role_id`、`permission_key` | 联合主键；外键级联删除；`super_admin` 不写入此表，代码直接放行全部权限 |
+| `permission_implications` | 权限隐含关系 | `permission_key`、`implied_key` | 联合主键；两个字段均外键引用 `permissions.key`；默认数据由 `seed.py` 初始化，运行时不硬编码 |
 | `call_records` | 点名记录 | `id`、`student_id`、`called_at`、`note` | `student_id` 引用 `students.id`，级联删除 |
 | `assignments` | 作业 | `id`、`title`、`due_date`、`description`、`subject` | `title` 必填，最长 100 字符；`due_date` 为 `YYYY-MM-DD`；`description` 可空；`subject` 为科目标签 |
-| `submissions` | 作业提交情况 | `id`、`assignment_id`、`student_id`、`status` | `status IN ('submitted','late','missing')`；`UNIQUE(assignment_id, student_id)`；未记录视为 `missing` |
-| `exams` | 成绩项 | `id`、`name`、`weight`、`subject` | 例：平时成绩 0.3、期中考试 0.3、期末考试 0.4；同一科目下名称唯一；`subject` 为科目标签 |
-| `scores` | 成绩 | `id`、`exam_id`、`student_id`、`score` | `score` 可为 NULL（缺考 / 未录入）；`UNIQUE(exam_id, student_id)` |
-| `settings` | 键值配置 | `key`、`value` | 班级信息、系统配置；键见 10.3 |
+| `submissions` | 作业提交情况 | `id`、`assignment_id`、`student_id`、`status` | `status IN ('submitted','late','missing','exempt')`；`UNIQUE(assignment_id, student_id)`；未记录视为 `missing`；`exempt` 表示无需提交 |
+| `exams` | 成绩项 | `id`、`name`、`weight`、`subject`、`min_score`、`max_score`、`bonus_max` | 例：平时成绩 0.3、期中考试 0.3、期末考试 0.4；同一科目下名称唯一；`subject` 为科目标签；`min_score` 默认 0（仅输入下限校验）、`max_score` 默认 100、`bonus_max` 默认 0 |
+| `scores` | 成绩 | `id`、`exam_id`、`student_id`、`score`、`bonus`、`absent` | `score` 可为 NULL；`bonus` 为附加分；`absent` 标记缺考；`UNIQUE(exam_id, student_id)`；旧数据 `score IS NULL` 视为未录入 |
+| `grade_levels` | 自定义成绩等级 | `id`、`name`、`min_score` | 默认 优秀 ≥ 90、良好 ≥ 80、及格 ≥ 60、不及格 < 60；按 `min_score` 从高到低匹配，最高等级无上限；至少保留一个等级 |
+| `settings` | 键值配置 | `key`、`value` | 班级信息与成绩公式设置；键见 10.3 |
 
 表之间的关系：
 
@@ -560,11 +594,22 @@ ALTER TABLE accounts ADD COLUMN subject TEXT NOT NULL DEFAULT '';
 -- assignments 增加说明字段（添加作业页的「说明（可选）」）
 ALTER TABLE assignments ADD COLUMN description TEXT NOT NULL DEFAULT '';
 ALTER TABLE assignments ADD COLUMN subject TEXT NOT NULL DEFAULT '';
+
+-- exams 增加科目与分值配置
 ALTER TABLE exams ADD COLUMN subject TEXT NOT NULL DEFAULT '';
+ALTER TABLE exams ADD COLUMN min_score REAL NOT NULL DEFAULT 0;
+ALTER TABLE exams ADD COLUMN max_score REAL NOT NULL DEFAULT 100;
+ALTER TABLE exams ADD COLUMN bonus_max REAL NOT NULL DEFAULT 0;
+
+-- scores 增加附加分与缺考
+ALTER TABLE scores ADD COLUMN bonus REAL NOT NULL DEFAULT 0;
+ALTER TABLE scores ADD COLUMN absent INTEGER NOT NULL DEFAULT 0;
 ```
 
+- `submissions.status` 的 CHECK 约束扩展为包含 `exempt`；旧数据库由 `db.apply_schema()` 自动升级（含 `grade_levels` 新表与默认等级），不提供生产迁移脚本。
 - 若不想用 `ALTER TABLE`（SQLite 旧版本限制），建表时直接把这些列写进 `schema.sql`。
 - 角色权限表结构、`accounts` 完整建表 SQL 和初始化规则以 [permissions.md](./permissions.md) 第 3 节为准。
+- 开发数据库中的旧权限键（`homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit`）在启动时自动清理，无需手工迁移。
 
 ### 10.3 `settings` 键值
 
@@ -574,8 +619,8 @@ ALTER TABLE exams ADD COLUMN subject TEXT NOT NULL DEFAULT '';
 | `class_term` | 学年 / 学期 | 空 |
 | `class_school` | 学校（可选） | 空 |
 | `class_note` | 备注（可选） | 空 |
-| `site_title` | 站点标题（系统设置） | `ClassMate 班级助手` |
-| `page_size_default` | 默认每页条数（可选） | `10` |
+| `grade_formula_mode` | 成绩统计默认计算方式：`auto` / `raw` / `normalized` | `auto` |
+| `grade_include_bonus` | 总评是否默认计入附加分（`1` / `0`） | `1` |
 
 ### 10.4 其他约定
 
@@ -597,25 +642,35 @@ ALTER TABLE exams ADD COLUMN subject TEXT NOT NULL DEFAULT '';
 | `/students/<id>` | GET | 已登录（基础信息）；各区块按对应 `*.view` 权限 | 学生详情 |
 | `/api/students` | GET | 已登录 | 学生名单分页接口（见 api.md 5.1） |
 | `/api/accounts` | GET | `account.view` | 账号列表分页接口（见 api.md 5.2） |
-| `/rollcall` | GET | `rollcall.view` | 加权点名 |
+| `/rollcall` | GET | `rollcall.view` | 随机点名 |
 | `/api/rollcall` | POST | `rollcall.use` | 执行点名（见 api.md 5.3） |
-| `/homework` | GET | `homework.view` | 作业一览（按日期 + 筛选 + 分页） |
-| `/homework/add` | GET/POST | `homework.create`（其他科目还需 `homework.subject.other`） | 添加作业 |
-| `/homework/<id>` | GET | `homework.view` | 作业详情录入 |
-| `/homework/<id>/save` | POST | `homework.edit` | 保存提交状态 |
-| `/homework/export.csv` | GET | `homework.export` | 导出预警名单 |
-| `/grades` | GET | `grades.view` | 成绩统计一览（支持 `subject` / `group` 筛选） |
-| `/grades/edit` | GET/POST | `grades.edit` | 录入成绩（支持 `subject` / `exam` / 页筛选） |
-| `/grades/exams` | GET/POST | `grades.exam.create`（其他科目还需 `grades.subject.other`） | 成绩项设置 |
+| `/homework` | GET | `homework.view` | 作业一览（多选作业 / 学生 / 状态 + 分页） |
+| `/homework/add` | GET/POST | `homework.manage`（其他科目还需 `homework.subject.other`） | 添加作业 |
+| `/homework/<id>` | GET | `homework.view` | 作业详情（绑定单个作业，可切换作业；多选学生 / 状态筛选） |
+| `/homework/<id>/edit` | GET/POST | `homework.manage`（其他科目还需 `homework.subject.other`） | 编辑作业 / 修改科目 |
+| `/homework/<id>/delete` | POST | `homework.manage`（其他科目还需 `homework.subject.other`） | 删除作业（确认，级联删除提交记录） |
+| `/homework/<id>/save` | POST | `homework.record`（其他科目还需 `homework.subject.other`） | 保存提交状态（已交 / 迟交 / 未交 / 无需提交） |
+| `/homework/export.csv` | GET | `homework.export` | 导出预警名单（范围跟随 URL 中的多选作业 / 学生） |
+| `/grades` | GET | `grades.view` | 成绩统计一览（查询参数 `exams` / `students` / `mode` / `bonus`） |
+| `/grades/edit` | GET/POST | `grades.record`（其他科目还需 `grades.subject.other`） | 录入成绩（查询参数 `exams` / `students`，保存 `score_*` / `bonus_*` / `absent_*`） |
+| `/grades/exams` | GET/POST | `grades.manage`（其他科目还需 `grades.subject.other`） | 成绩项设置：新增成绩项、默认计分公式、等级管理、成绩项表格 |
+| `/grades/exams/<id>/edit` | POST | `grades.manage`（其他科目还需 `grades.subject.other`） | 编辑成绩项字段 |
+| `/grades/exams/<id>/delete` | POST | `grades.manage`（其他科目还需 `grades.subject.other`） | 删除成绩项（确认，级联删除成绩） |
+| `/grades/config` | POST | `grades.manage` | 保存默认计分公式（`formula_mode` / `include_bonus`） |
+| `/grades/levels/add` | POST | `grades.manage` | 新增成绩等级 |
+| `/grades/levels/<id>/edit` | POST | `grades.manage` | 修改成绩等级名称 / 最低分 |
+| `/grades/levels/<id>/delete` | POST | `grades.manage` | 删除成绩等级（至少保留一个） |
 | `/manage` | GET | 任意管理中心权限 | 重定向到可访问的第一个子页面 |
-| `/manage/class` | GET/POST | `class.view` / `class.edit`；学生、教师操作按对应权限 | 班级设置 |
+| `/manage/class` | GET/POST | `class.view` 或任一 `student.*` 进入；`class.edit`；学生、教师操作按对应权限 | 班级设置 |
 | `/manage/accounts` | GET | `account.view` | 账号管理 |
 | `/manage/accounts/add` | GET/POST | `account.create` | 添加账号 |
 | `/manage/accounts/<id>` | GET/POST | `account.view`（可见范围受限）；操作按 `account.edit` / `account.assign_role` | 教师 / 账号详情 |
 | `/manage/roles` | GET | `role.view` | 角色权限 |
 | `/manage/roles/add` | GET/POST | `role.create` | 新建自定义角色 |
 | `/manage/roles/<id>/permissions` | GET/POST | `role.grant` | 权限矩阵 |
-| `/manage/settings` | GET/POST | `settings.view` / `settings.edit` | 系统设置 |
+| `/manage/settings` | GET | `settings.view` | 系统信息（只读） |
+| `/personalize` | GET | 已登录 | 个性化（浏览器标签页标题、每页显示条数） |
+| `/api/class/info` | GET | `class.view` | 读取四项班级信息 |
 
 页面表单写操作路由（添加 / 编辑 / 删除 / 保存等）见 [api.md](./api.md) 9.1 节；每个表单路由独立校验权限。
 
@@ -629,8 +684,8 @@ API 路由无权限返回 403 JSON。
 |---|---|---|
 | 学生资料增删改放哪里 | 统一放管理中心 → 班级设置；`/students` 只读 | 两处都能改（不推荐，容易两套逻辑） |
 | 教师管理是否单独一套 | 与账号管理同源，突出科目字段，按 `type=teacher` 筛选 | 在账号管理里直接加科目列 |
-| 作业一览筛选维度 | 全部 / 进行中 / 已截止 / 有未交 | 按月份分组 |
-| 成绩统计筛选维度 | 全部 / 各分组；可选按成绩项 | 只按成绩项 |
+| 作业一览筛选维度 | 多选作业（科目标签页）+ 多选学生（分组标签页）+ 多选状态（进行中 / 已截止 / 有未交，无「全部」） | 按月份分组 |
+| 成绩统计筛选维度 | 多选成绩项（科目标签页）+ 多选学生（分组标签页），无单独科目筛选 | 只按成绩项 |
 | 无权限提示方式 | 任何页面权限不足都保留布局，只在右侧内容区显示「你没有权限查看此页面」（HTTP 403） | 独立整页 403 错误页（会丢掉侧边栏 / 标签栏） |
 | 快捷跳转 | 按 8.6 表格在有权限时显示文字链接，无权限隐藏 | 不做快捷跳转 |
 | 账号显示 | 不存显示姓名字段；学生账号显示关联学生实际姓名，教师账号显示用户名 | 单独维护显示姓名（已移除） |
@@ -651,13 +706,13 @@ API 路由无权限返回 403 JSON。
 ### 13.2 首页
 
 - [ ] 显示账号主体信息：展示名称（学生实际姓名或用户名）、用户名、老师 / 学生、科目（教师）、角色名。
-- [ ] 待办事项按权限显示：连续未交预警、有未交学生的作业、待录入成绩。
+- [ ] 待办事项按权限显示：连续未交预警（无需提交跳过）、有未交学生的作业（无需提交不计入）、待录入成绩（仅未录入，缺考视为已录入）。
 - [ ] 不放完整学生名单表；在册学生卡片跳转 `/students`。
-- [ ] 4 张数据卡片与最近点名按权限显示。
+- [ ] 4 张数据卡片与最近点名按权限显示（随权限与当前数据动态计算）。
 
 ### 13.3 学生名单与班级设置
 
-- [ ] `/students` 所有已登录账号可看；搜索、分组 chip、分页每页 10 人正常。
+- [ ] `/students` 所有已登录账号可看；搜索、分组 chip、分页条数跟随个性化设置（默认 10）。
 - [ ] 普通用户看不到必点系数与操作按钮；有权限的账号看到「管理学生」跳到班级设置。
 - [ ] 学生详情 `/students/<id>`：点击学生卡片可进入，基础信息可见；点名 / 作业 / 成绩区块按权限显示；不存在或已移出返回 404。
 - [ ] 班级设置可修改班级信息（班级名称、学年学期等）。
@@ -667,20 +722,23 @@ API 路由无权限返回 403 JSON。
 
 ### 13.4 作业
 
-- [ ] 作业一览按截止日期倒序、分组 chip 筛选（全部 / 进行中 / 已截止 / 有未交）、分页每页 10 条，并显示科目标签。
-- [ ] 添加作业独立子页：名称必填、科目默认锁定本人任教学科、日期必填、说明可选；有 `homework.subject.other` 时可填写其他科目，未设置科目且无权限时阻止提交；无权限时显示右侧权限提示。
-- [ ] 作业详情按状态 chip 筛选、分页每页 20 人，保存后回到原筛选页；未记录默认未交。
-- [ ] 连续未交次数统计正确（至少 2 次进入预警）。
-- [ ] 导出 CSV 带 BOM，Excel 打开中文不乱码。
+- [ ] 作业一览按截止日期倒序；筛选栏含多选作业（科目标签页）、多选学生（分组标签页）与多选状态（进行中 / 已截止 / 有未交），无「全部」且默认全选；分页条数跟随个性化设置（默认 10），显示科目标签与已交 / 迟交 / 未交 / 无需提交统计。
+- [ ] 添加 / 编辑作业：名称必填、科目默认锁定本人任教学科、日期必填、说明可选；有 `homework.subject.other` 时可填写 / 修改其他科目，未设置科目且无权限时阻止提交；无权限时显示右侧权限提示。
+- [ ] 作业详情绑定单个作业，作业选择器可切换作业；多选学生与多选状态（已交 / 迟交 / 未交 / 无需提交，无「全部」）生效；编辑 / 删除入口仅 `homework.manage` 显示，删除需确认并级联删除提交记录；保存后回到原筛选页；未记录默认未交。
+- [ ] 无需提交不计入未交人数、不出现在连续未交计数中；连续未交次数统计正确（至少 2 次进入预警）。
+- [ ] 导出 CSV 范围跟随当前选中的作业与学生，内容与文件名包含班级信息，带 BOM，Excel 打开中文不乱码。
+- [ ] 多选对话框支持标签页徽标数量、全选当前页 / 清空已选、跨页选择、个性化分页，取消丢弃修改。
 
 ### 13.5 成绩
 
-- [ ] 成绩统计按科目 / 分组筛选、分页每页 20 人；统计卡片、分数段分布随筛选变化。
-- [ ] 缺项显示 `—`，总评剔除缺项重算分母；排名为 1, 2, 2, 4。
-- [ ] 录入成绩独立子页：支持科目与成绩项筛选；留空表示缺考，非数字 / 超范围拒绝；保存后回到原页。
-- [ ] 成绩项设置可新增成绩项（科目默认锁定本人任教学科，`grades.subject.other` 可改），同一科目下不重名，按科目分别提示权重合计不等于 1。
+- [ ] 成绩统计筛选栏位于标签页下方、卡片上方，含多选成绩项（科目标签页）、多选学生（分组标签页）、计算方式与计入附加分开关，无「全部」且默认全选；查询参数 `exams` / `students` / `mode` / `bonus` 可刷新 / 后退保持。
+- [ ] 概览只统计有总评的学生，显示平均分 / 最高分 / 最低分与按自定义等级动态生成的卡片（人数 + 占比）；分布按自定义等级显示；无固定及格率 / 优秀率卡片。
+- [ ] 总评计算：有效分 = 分数 + 附加分（可开关）；缺考按 0 分计入权重；未录入不参与并重算权重分母；满分一致用原始加权，否则归一化到 100 后加权；总评可超过 100；排名为 1, 2, 2, 4。
+- [ ] 录入成绩：多选成绩项与学生；每格含分数、附加分（仅 `bonus_max > 0` 显示）与缺考勾选；勾选缺考清空并禁用输入；留空未勾选为未录入；校验 `min_score`~`max_score` 与 `0~bonus_max`；保存后回到原页。
+- [ ] 成绩项设置：全局默认公式（`formula_mode` / `include_bonus`）与通俗说明；等级可增删改且至少保留一个；成绩项表格可新增 / 行内编辑名称、科目、权重、`min_score`、`max_score`、`bonus_max` / 删除（确认并级联删除成绩）；科目限制对所有写操作生效。
+- [ ] 启动时清理旧权限键（`homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit`）及其角色权限与隐含关系，系统管理员默认角色仍为 13 项新权限。
 
-### 13.6 加权点名
+### 13.6 随机点名
 
 - [ ] 被点次数少的学生权重更高；最近 5 次内点过的人不参与抽取。
 - [ ] 连续点名不会连点同一个人；班级人数很少时能自动缩短窗口。

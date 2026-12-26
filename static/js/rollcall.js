@@ -60,7 +60,7 @@
       "已点 " + chosen.called + " 次",
       "欠点度 " + formatGap(chosen.gap),
       "权重 " + Number(chosen.weight).toFixed(2),
-      "概率 " + formatProb(chosen.prob),
+      "下次概率 " + formatProb(chosen.prob),
     ].forEach(function (text) {
       meta.appendChild(makeEl("span", "", text));
     });

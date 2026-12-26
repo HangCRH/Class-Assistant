@@ -9,7 +9,7 @@
   );
   var root = document.documentElement;
   var darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
-  var themeMode = "light";
+  var themeMode = "system";
 
   try {
     var saved = localStorage.getItem("classmate-theme");

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ClassMate 风格预览</title>
 <style>
-  /* ========== 浅色主题（默认） ========== */
+  /* ========== 浅色主题 ========== */
   :root {
     color-scheme: light;               /* 原生滚动条等系统控件使用浅色 */
 
@@ -902,7 +902,7 @@
       </a>
       <a class="nav-item" href="#">
         <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/></svg>
-        加权点名
+        随机点名
       </a>
       <a class="nav-item" href="#">
         <svg class="icon" viewBox="0 0 24 24"><path d="M7 4h10a2 2 0 0 1 2 2v14H5V6a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
@@ -958,7 +958,7 @@
           <div class="theme-select" id="themeSelect">
             <button type="button" class="theme-trigger" id="themeTrigger"
                     aria-haspopup="listbox" aria-expanded="false" aria-label="界面主题">
-              <span id="themeValue">浅色</span>
+              <span id="themeValue">跟随系统</span>
               <span class="theme-chevron" aria-hidden="true"></span>
             </button>
             <ul class="theme-menu" id="themeMenu" role="listbox" aria-label="界面主题">
@@ -1275,7 +1275,7 @@
     try { localStorage.setItem("classmate-theme", themeMode); } catch (e) {}
   }
 
-  let themeMode = "light";
+  let themeMode = "system";
   try {
     const saved = localStorage.getItem("classmate-theme");
     if (saved === "light" || saved === "dark" || saved === "system") {

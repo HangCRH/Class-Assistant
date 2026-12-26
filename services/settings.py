@@ -1,12 +1,8 @@
-from services.paging import ALLOWED_PAGE_SIZES
-
 SETTING_DEFAULTS = {
     "class_name": "",
     "class_term": "",
     "class_school": "",
     "class_note": "",
-    "site_title": "ClassMate 班级助手",
-    "page_size_default": "10",
 }
 
 CLASS_KEYS = ("class_name", "class_term", "class_school", "class_note")
@@ -30,15 +26,6 @@ def get_setting(conn, key, default=None):
     if default is not None:
         return default
     return SETTING_DEFAULTS.get(key, "")
-
-
-def get_default_page_size(conn):
-    value = get_setting(conn, "page_size_default", "10")
-    try:
-        size = int(value)
-    except (TypeError, ValueError):
-        return 10
-    return size if size in ALLOWED_PAGE_SIZES else 10
 
 
 def set_settings(conn, values):
@@ -76,22 +63,3 @@ def update_class_info(conn, form):
         },
     )
     return True, "班级信息已保存"
-
-
-def update_system_settings(conn, form):
-    site_title = (form.get("site_title") or "").strip()
-    page_size = (form.get("page_size_default") or "").strip()
-    if not site_title:
-        return False, "站点标题不能为空"
-    if len(site_title) > 100:
-        return False, "站点标题不能超过 100 个字符"
-    if page_size not in ("10", "20", "50"):
-        return False, "默认每页条数只能是 10、20 或 50"
-    set_settings(
-        conn,
-        {
-            "site_title": site_title,
-            "page_size_default": page_size,
-        },
-    )
-    return True, "设置已保存"

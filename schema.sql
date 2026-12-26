@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS role_permissions (
     PRIMARY KEY (role_id, permission_key)
 );
 
+CREATE TABLE IF NOT EXISTS permission_implications (
+    permission_key TEXT NOT NULL REFERENCES permissions(key) ON DELETE CASCADE,
+    implied_key    TEXT NOT NULL REFERENCES permissions(key) ON DELETE CASCADE,
+    PRIMARY KEY (permission_key, implied_key),
+    CHECK (permission_key != implied_key)
+);
+
 CREATE TABLE IF NOT EXISTS students (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     student_no  TEXT    NOT NULL UNIQUE,
@@ -60,15 +67,18 @@ CREATE TABLE IF NOT EXISTS submissions (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
     student_id    INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-    status        TEXT    NOT NULL CHECK (status IN ('submitted', 'late', 'missing')),
+    status        TEXT    NOT NULL CHECK (status IN ('submitted', 'late', 'missing', 'exempt')),
     UNIQUE (assignment_id, student_id)
 );
 
 CREATE TABLE IF NOT EXISTS exams (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    name    TEXT    NOT NULL,
-    weight  REAL    NOT NULL DEFAULT 0,
-    subject TEXT    NOT NULL DEFAULT ''
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    name      TEXT    NOT NULL,
+    weight    REAL    NOT NULL DEFAULT 0,
+    subject   TEXT    NOT NULL DEFAULT '',
+    min_score REAL    NOT NULL DEFAULT 0,
+    max_score REAL    NOT NULL DEFAULT 100,
+    bonus_max REAL    NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS scores (
@@ -76,7 +86,15 @@ CREATE TABLE IF NOT EXISTS scores (
     exam_id    INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
     score      REAL,
+    absent     INTEGER NOT NULL DEFAULT 0,
+    bonus      REAL    NOT NULL DEFAULT 0,
     UNIQUE (exam_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS grade_levels (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    name      TEXT NOT NULL UNIQUE,
+    min_score REAL NOT NULL UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS settings (

@@ -12,9 +12,6 @@
       {% if can("class.view") %}
       <a class="link" href="{{ url_for('manage_class') }}#teachers">管理教师资料</a>
       {% endif %}
-      {% if can("role.view") %}
-      <a class="link" href="{{ url_for('manage_roles') }}">角色权限</a>
-      {% endif %}
       {% if can("account.create") %}
       <a class="btn btn-primary" href="{{ url_for('manage_account_add') }}">添加账号</a>
       {% endif %}

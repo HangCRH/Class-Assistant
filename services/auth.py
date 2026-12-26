@@ -7,6 +7,8 @@ from services import settings as settings_service
 from services.common import json_error
 from services.roles import effective_role_perms
 
+DEFAULT_SITE_TITLE = "ClassMate 班级助手"
+
 
 def accounts_exist(conn):
     return conn.execute("SELECT 1 FROM accounts LIMIT 1").fetchone() is not None
@@ -101,21 +103,24 @@ def _before_request():
 def init_app(app):
     app.before_request(_before_request)
     app.jinja_env.globals["can"] = permissions.has_perm
+    app.jinja_env.globals["can_access_class"] = permissions.can_access_class
 
     @app.context_processor
     def inject_current_account():
-        site_title = "ClassMate 班级助手"
+        class_info = {
+            "class_name": "",
+            "class_term": "",
+            "class_school": "",
+            "class_note": "",
+        }
         try:
-            configured = settings_service.get_setting(
-                db.get_db(), "site_title", site_title
-            )
-            if configured:
-                site_title = configured
+            class_info = settings_service.get_all_settings(db.get_db())
         except Exception:
             pass
         return {
             "current_account": getattr(g, "account", None),
             "current_role": getattr(g, "role", None),
             "is_super_admin": getattr(g, "is_super_admin", False),
-            "site_title": site_title,
+            "site_title": DEFAULT_SITE_TITLE,
+            "class_info": class_info,
         }

@@ -7,7 +7,6 @@
 <section class="card">
   <div class="card-head">
     <div>
-      <a class="link" href="{{ url_for('homework_list') }}">← 返回作业一览</a>
       <h2>添加作业</h2>
     </div>
   </div>
@@ -33,7 +32,7 @@
       <textarea id="description" name="description" maxlength="500" rows="3">{{ form.description }}</textarea>
     </div>
     <div class="form-actions form-row-wide">
-      <a class="btn" href="{{ url_for('homework_list') }}">取消</a>
+      <button type="button" class="btn" data-back>取消</button>
       <button type="submit" class="btn btn-primary" {% if subject_blocked %}disabled{% endif %}>添加作业</button>
     </div>
   </form>

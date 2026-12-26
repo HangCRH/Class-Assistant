@@ -1,7 +1,6 @@
 <section class="card">
   <div class="card-head">
     <div>
-      <a class="link" href="{{ url_for('manage_accounts') }}">← 返回账号管理</a>
       <h2>添加账号</h2>
       <p><span>学生账号需关联一名在册学生，只能分配普通用户角色，登录后可查看本人作业、成绩与点名信息</span></p>
     </div>
@@ -45,7 +44,7 @@
       </select>
     </div>
     <div class="form-actions form-row-wide">
-      <a class="btn" href="{{ url_for('manage_accounts') }}">取消</a>
+      <button type="button" class="btn" data-back>取消</button>
       <button type="submit" class="btn btn-primary">添加账号</button>
     </div>
   </form>

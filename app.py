@@ -2,9 +2,10 @@ import argparse
 import csv
 import io
 import logging
+import math
 import os
 import secrets
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from flask import (
     Flask,
@@ -113,6 +114,41 @@ def _resolve_subject(own_subject, allow_other, posted_subject):
     if len(subject) > 50:
         return None, "科目不能超过 50 个字符"
     return subject, None
+
+
+def _parse_csv_ids(raw):
+    if raw is None:
+        return None
+    result = []
+    for part in str(raw).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            value = int(part)
+        except ValueError:
+            continue
+        if value > 0 and value not in result:
+            result.append(value)
+    return result
+
+
+def _resolve_selected_ids(conn, raw, all_sql):
+    all_ids = [row["id"] for row in conn.execute(all_sql).fetchall()]
+    parsed = _parse_csv_ids(raw)
+    if parsed is None:
+        return all_ids
+    allowed = set(all_ids)
+    return [item for item in parsed if item in allowed]
+
+
+def _subject_write_allowed(own_subject, allow_other, target_subject):
+    if allow_other:
+        return True
+    own_subject = (own_subject or "").strip()
+    if not own_subject:
+        return False
+    return (target_subject or "").strip() == own_subject
 
 
 def _exam_subject_label(subject):
@@ -261,6 +297,7 @@ def register_routes(app):
                     my_calls=[],
                     student_view=None,
                     class_name=class_settings["class_name"],
+                    class_info=class_settings,
                 )
 
             hw_summary = homework_service.student_homework_summary(
@@ -345,6 +382,7 @@ def register_routes(app):
                 my_calls=call_summary["recent"],
                 student_view=student,
                 class_name=class_settings["class_name"],
+                class_info=class_settings,
             )
 
         quick_links = []
@@ -353,7 +391,7 @@ def register_routes(app):
         if can("account.view"):
             quick_links.append({"href": url_for("manage_accounts"), "label": "账号管理"})
         if can("settings.view"):
-            quick_links.append({"href": url_for("manage_settings"), "label": "系统设置"})
+            quick_links.append({"href": url_for("manage_settings"), "label": "系统信息"})
 
         todos = []
         if can("homework.view"):
@@ -381,7 +419,7 @@ def register_routes(app):
                         "action": "查看",
                     }
                 )
-        if can("grades.edit"):
+        if can("grades.record"):
             pending = stats_service.pending_exam_count(conn)
             if pending:
                 todos.append(
@@ -447,6 +485,7 @@ def register_routes(app):
             my_calls=[],
             student_view=None,
             class_name=class_settings["class_name"],
+            class_info=class_settings,
         )
 
     # ---------- 学生名单与详情 ----------
@@ -489,7 +528,7 @@ def register_routes(app):
             grades_data=grades_data,
         )
 
-    # ---------- 加权点名 ----------
+    # ---------- 随机点名 ----------
 
     @app.route("/rollcall")
     @require_perm("rollcall.view")
@@ -504,28 +543,56 @@ def register_routes(app):
     @require_perm("homework.view")
     def homework_list():
         conn = db.get_db()
-        filter_key = request.args.get("filter", "all")
-        if filter_key not in ("all", "in_progress", "closed", "missing"):
-            filter_key = "all"
-        page = paging.parse_page(request.args.get("page", 1))
-        assignments, meta = homework_service.list_assignments(
-            conn, page, 10, filter_key
+        assignment_ids = homework_service.resolve_assignment_ids(
+            conn, request.args.get("assignments")
         )
-        filter_counts = homework_service.get_assignment_filter_counts(conn)
-        warnings = homework_service.missing_streaks(conn, 2)[:10]
+        student_ids = homework_service.resolve_student_ids(
+            conn, request.args.get("students")
+        )
+        raw_statuses = request.args.get("statuses")
+        if raw_statuses is None:
+            filter_key = request.args.get("filter", "all")
+            if filter_key in homework_service.STATUS_FILTERS:
+                active_statuses = [filter_key]
+            else:
+                active_statuses = list(homework_service.STATUS_FILTERS)
+        else:
+            active_statuses = []
+            for part in raw_statuses.split(","):
+                key = part.strip()
+                if key in homework_service.STATUS_FILTERS and key not in active_statuses:
+                    active_statuses.append(key)
+        all_rows = homework_service.compute_assignment_rows(
+            conn, assignment_ids=assignment_ids, student_ids=student_ids
+        )
+        filter_counts = homework_service.assignment_filter_counts(all_rows)
+        rows = homework_service.filter_assignment_rows(all_rows, active_statuses)
+        page, page_size = paging.parse_page_args(request.args)
+        meta = paging.page_meta(len(rows), page, page_size)
+        assignments = rows[meta["offset"]:meta["offset"] + page_size]
+        warnings = homework_service.missing_streaks(
+            conn, 2, assignment_ids=assignment_ids, student_ids=student_ids
+        )[:10]
+        filter_data = {
+            "assignments": homework_service.list_assignments_brief(conn),
+            "students": homework_service.list_active_students_brief(conn),
+            "selected_assignment_ids": assignment_ids,
+            "selected_student_ids": student_ids,
+        }
         pager = build_pager(meta)
         return render_template(
             "homework.html",
             assignments=assignments,
             meta=meta,
-            filter_key=filter_key,
-            filter_counts=filter_counts,
-            warnings=warnings,
             pager=pager,
+            filter_counts=filter_counts,
+            active_statuses=active_statuses,
+            warnings=warnings,
+            filter_data=filter_data,
         )
 
     @app.route("/homework/add", methods=["GET", "POST"])
-    @require_perm("homework.create")
+    @require_perm("homework.manage")
     def homework_add():
         own_subject = (g.account["subject"] or "").strip()
         subject_editable = can("homework.subject.other")
@@ -571,270 +638,32 @@ def register_routes(app):
             subject_blocked=subject_blocked,
         )
 
-    @app.route("/homework/export.csv")
-    @require_perm("homework.export")
-    def homework_export():
-        warnings = homework_service.missing_streaks(db.get_db(), 2)
-        buffer = io.StringIO(newline="")
-        buffer.write("\ufeff")
-        writer = csv.writer(buffer)
-        writer.writerow(["学号", "姓名", "分组", "连续未交次数"])
-        for item in warnings:
-            writer.writerow(
-                [item["student_no"], item["name"], item["group_name"], item["streak"]]
-            )
-        response = Response(
-            buffer.getvalue().encode("utf-8"), mimetype="text/csv; charset=utf-8"
-        )
-        response.headers["Content-Disposition"] = (
-            'attachment; filename="homework-warnings.csv"'
-        )
-        return response
-
-    @app.route("/homework/<int:assignment_id>")
-    @require_perm("homework.view")
-    def homework_detail(assignment_id):
+    @app.route("/homework/<int:assignment_id>/edit", methods=["GET", "POST"])
+    @require_perm("homework.manage")
+    def homework_edit(assignment_id):
         conn = db.get_db()
         assignment = homework_service.get_assignment(conn, assignment_id)
         if assignment is None:
             abort(404)
-        status = request.args.get("status", "")
-        if status not in ("", "submitted", "late", "missing"):
-            status = ""
-        page = paging.parse_page(request.args.get("page", 1))
-        students, meta = homework_service.list_assignment_students(
-            conn, assignment_id, page, 20, status
-        )
-        counts = homework_service.get_assignment_status_counts(conn, assignment_id)
-        pager = build_pager(meta)
-        return render_template(
-            "homework_detail.html",
-            assignment=assignment,
-            students=students,
-            meta=meta,
-            counts=counts,
-            status=status,
-            pager=pager,
-        )
-
-    @app.route("/homework/<int:assignment_id>/save", methods=["POST"])
-    @require_perm("homework.edit")
-    def homework_save(assignment_id):
-        conn = db.get_db()
-        assignment = homework_service.get_assignment(conn, assignment_id)
-        if assignment is None:
-            abort(404)
-        ok, message = homework_service.save_submissions(
-            conn, assignment_id, request.form
-        )
-        flash(message, "success" if ok else "error")
-        status = request.form.get("status", "")
-        if status not in ("", "submitted", "late", "missing"):
-            status = ""
-        page = paging.parse_page(request.form.get("page", 1))
-        params = {}
-        if status:
-            params["status"] = status
-        if page > 1:
-            params["page"] = page
-        return redirect(url_for("homework_detail", assignment_id=assignment_id, **params))
-
-    # ---------- 成绩分析 ----------
-
-    @app.route("/grades")
-    @require_perm("grades.view")
-    def grades_list():
-        conn = db.get_db()
-        group = (request.args.get("group") or "").strip()
-        subject = (request.args.get("subject") or "").strip()
-        subject_counts = stats_service.get_exam_subject_counts(conn)
-        subject_names = {item["name"] for item in subject_counts["subjects"]}
-        if subject not in subject_names:
-            subject = ""
-        records = stats_service.compute_grades(conn, subject=subject or None)
-        group_counts = students_service.get_group_counts(conn, status="1")
-        if group:
-            records = [item for item in records if item["group_name"] == group]
-        summary = stats_service.summarize(records)
-        page = paging.parse_page(request.args.get("page", 1))
-        meta = paging.page_meta(len(records), page, 20)
-        start = meta["offset"]
-        paged = records[start:start + 20]
-        exams = stats_service.list_exams(conn, subject=subject or None)
-        pager = build_pager(meta)
-        return render_template(
-            "grades.html",
-            records=paged,
-            exams=exams,
-            summary=summary,
-            meta=meta,
-            group=group,
-            group_counts=group_counts,
-            subject=subject,
-            subject_counts=subject_counts,
-            pager=pager,
-        )
-
-    @app.route("/grades/edit", methods=["GET", "POST"])
-    @require_perm("grades.edit")
-    def grades_edit():
-        conn = db.get_db()
-        exams = stats_service.list_exams(conn)
-        exam_by_id = {str(exam["id"]): exam for exam in exams}
-        exam_id_set = set(exam_by_id)
-        subject_counts = stats_service.get_exam_subject_counts(conn)
-        subject_names = {item["name"] for item in subject_counts["subjects"]}
-
-        def normalize_filters(raw_subject, raw_exam):
-            subject_filter = (raw_subject or "").strip()
-            if subject_filter not in subject_names:
-                subject_filter = ""
-            exam_filter = (raw_exam or "").strip()
-            if exam_filter not in exam_id_set:
-                exam_filter = ""
-            elif subject_filter and (
-                _exam_subject_label(exam_by_id[exam_filter]["subject"])
-                != subject_filter
-            ):
-                exam_filter = ""
-            return subject_filter, exam_filter
-
-        if request.method == "POST":
-            subject_filter, exam_filter = normalize_filters(
-                request.form.get("subject"), request.form.get("exam")
-            )
-            allowed_exam_ids = {
-                exam["id"]
-                for exam in exams
-                if not subject_filter
-                or _exam_subject_label(exam["subject"]) == subject_filter
-            }
-            page = paging.parse_page(request.form.get("page", 1))
-            entries = []
-            error = None
-            for key in request.form.keys():
-                if not key.startswith("score_"):
-                    continue
-                parts = key.split("_")
-                if len(parts) != 3:
-                    continue
-                try:
-                    student_id = int(parts[1])
-                    exam_id = int(parts[2])
-                except ValueError:
-                    continue
-                if exam_id not in allowed_exam_ids:
-                    continue
-                raw = (request.form.get(key) or "").strip()
-                if raw == "":
-                    entries.append((exam_id, student_id, None))
-                    continue
-                try:
-                    value = float(raw)
-                except ValueError:
-                    error = "分数必须是数字"
-                    break
-                if value < 0 or value > 100:
-                    error = "分数必须在 0 到 100 之间"
-                    break
-                entries.append((exam_id, student_id, value))
-            if error:
-                flash(error, "error")
-            else:
-                for exam_id, student_id, value in entries:
-                    exists = conn.execute(
-                        "SELECT 1 FROM students WHERE id = ? AND active = 1",
-                        (student_id,),
-                    ).fetchone()
-                    if exists is None:
-                        continue
-                    conn.execute(
-                        "INSERT INTO scores (exam_id, student_id, score) VALUES (?, ?, ?) "
-                        "ON CONFLICT(exam_id, student_id) DO UPDATE SET score = excluded.score",
-                        (exam_id, student_id, value),
-                    )
-                conn.commit()
-                if entries:
-                    flash("成绩已保存", "success")
-            params = {}
-            if subject_filter:
-                params["subject"] = subject_filter
-            if exam_filter:
-                params["exam"] = exam_filter
-            if page > 1:
-                params["page"] = page
-            return redirect(url_for("grades_edit", **params))
-
-        subject_filter, exam_filter = normalize_filters(
-            request.args.get("subject"), request.args.get("exam")
-        )
-        page = paging.parse_page(request.args.get("page", 1))
-        students, meta = students_service.list_active_students_paged(conn, page, 20)
-        pager = build_pager(meta)
-        exam_options = [
-            exam for exam in exams
-            if not subject_filter
-            or _exam_subject_label(exam["subject"]) == subject_filter
-        ]
-        displayed_exams = [
-            exam for exam in exam_options
-            if not exam_filter or str(exam["id"]) == exam_filter
-        ]
-        scores_map = {}
-        if students and displayed_exams:
-            student_ids = [item["id"] for item in students]
-            exam_ids = [exam["id"] for exam in displayed_exams]
-            placeholders_s = ",".join("?" for _ in student_ids)
-            placeholders_e = ",".join("?" for _ in exam_ids)
-            rows = conn.execute(
-                "SELECT exam_id, student_id, score FROM scores "
-                "WHERE student_id IN (" + placeholders_s + ") "
-                "AND exam_id IN (" + placeholders_e + ")",
-                student_ids + exam_ids,
-            ).fetchall()
-            for row in rows:
-                if row["score"] is not None:
-                    scores_map[(row["exam_id"], row["student_id"])] = row["score"]
-        rows_out = []
-        for student in students:
-            values = {}
-            for exam in displayed_exams:
-                value = scores_map.get((exam["id"], student["id"]))
-                values[exam["id"]] = "" if value is None else ("%g" % value)
-            rows_out.append(
-                {
-                    "id": student["id"],
-                    "student_no": student["student_no"],
-                    "name": student["name"],
-                    "scores": values,
-                }
-            )
-        return render_template(
-            "grades_edit.html",
-            exams=exams,
-            exam_options=exam_options,
-            displayed_exams=displayed_exams,
-            exam_filter=exam_filter,
-            subject_filter=subject_filter,
-            subject_counts=subject_counts,
-            rows=rows_out,
-            meta=meta,
-            pager=pager,
-        )
-
-    @app.route("/grades/exams", methods=["GET", "POST"])
-    @require_perm("grades.exam.create")
-    def grades_exams():
-        conn = db.get_db()
         own_subject = (g.account["subject"] or "").strip()
-        subject_editable = can("grades.subject.other")
+        subject_editable = can("homework.subject.other")
         subject_blocked = not subject_editable and not own_subject
-        form = {"name": "", "weight": "", "subject": own_subject}
+        if not _subject_write_allowed(
+            own_subject, subject_editable, assignment["subject"]
+        ):
+            return permissions.forbidden_response("homework.subject.other")
+        form = {
+            "title": assignment["title"],
+            "due_date": assignment["due_date"],
+            "description": assignment["description"],
+            "subject": assignment["subject"],
+        }
         if request.method == "POST":
             posted_subject = (request.form.get("subject") or "").strip()
             form = {
-                "name": (request.form.get("name") or "").strip(),
-                "weight": (request.form.get("weight") or "").strip(),
+                "title": (request.form.get("title") or "").strip(),
+                "due_date": (request.form.get("due_date") or "").strip(),
+                "description": (request.form.get("description") or "").strip(),
                 "subject": posted_subject if subject_editable else own_subject,
             }
             subject, subject_error = _resolve_subject(
@@ -845,8 +674,540 @@ def register_routes(app):
             else:
                 if subject_editable and not posted_subject:
                     form["subject"] = subject
+                ok, message = homework_service.update_assignment(
+                    conn,
+                    assignment_id,
+                    form["title"],
+                    form["due_date"],
+                    form["description"],
+                    subject,
+                )
+                if ok:
+                    flash(message, "success")
+                    return redirect(
+                        url_for("homework_detail", assignment_id=assignment_id)
+                    )
+                flash(message, "error")
+        return render_template(
+            "homework_edit.html",
+            assignment=assignment,
+            form=form,
+            own_subject=own_subject,
+            subject_editable=subject_editable,
+            subject_blocked=subject_blocked,
+        )
+
+    @app.route("/homework/<int:assignment_id>/delete", methods=["POST"])
+    @require_perm("homework.manage")
+    def homework_delete(assignment_id):
+        conn = db.get_db()
+        assignment = homework_service.get_assignment(conn, assignment_id)
+        if assignment is None:
+            abort(404)
+        own_subject = (g.account["subject"] or "").strip()
+        if not _subject_write_allowed(
+            own_subject, can("homework.subject.other"), assignment["subject"]
+        ):
+            return permissions.forbidden_response("homework.subject.other")
+        ok, message = homework_service.delete_assignment(conn, assignment_id)
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("homework_list"))
+
+    @app.route("/homework/export.csv")
+    @require_perm("homework.export")
+    def homework_export():
+        conn = db.get_db()
+        assignment_ids = homework_service.resolve_assignment_ids(
+            conn, request.args.get("assignments")
+        )
+        student_ids = homework_service.resolve_student_ids(
+            conn, request.args.get("students")
+        )
+        class_info = settings_service.get_all_settings(conn)
+        warnings = homework_service.missing_streaks(
+            conn, 2, assignment_ids=assignment_ids, student_ids=student_ids
+        )
+        buffer = io.StringIO(newline="")
+        buffer.write("\ufeff")
+        writer = csv.writer(buffer)
+        for label, key in (
+            ("班级", "class_name"),
+            ("学年学期", "class_term"),
+            ("学校", "class_school"),
+            ("备注", "class_note"),
+        ):
+            value = (class_info.get(key) or "").strip()
+            if value:
+                writer.writerow([label, value])
+        if any(
+            (class_info.get(key) or "").strip()
+            for key in ("class_name", "class_term", "class_school", "class_note")
+        ):
+            writer.writerow([])
+        writer.writerow(["学号", "姓名", "分组", "连续未交次数"])
+        for item in warnings:
+            writer.writerow(
+                [item["student_no"], item["name"], item["group_name"], item["streak"]]
+            )
+        response = Response(
+            buffer.getvalue().encode("utf-8"), mimetype="text/csv; charset=utf-8"
+        )
+        class_name = (
+            (class_info.get("class_name") or "")
+            .replace("\r", " ")
+            .replace("\n", " ")
+            .strip()
+        )
+        filename = "作业预警.csv" if not class_name else f"{class_name}-作业预警.csv"
+        response.headers["Content-Disposition"] = (
+            'attachment; filename="homework-warnings.csv"; '
+            "filename*=UTF-8''" + quote(filename)
+        )
+        return response
+
+    @app.route("/homework/<int:assignment_id>")
+    @require_perm("homework.view")
+    def homework_detail(assignment_id):
+        conn = db.get_db()
+        student_ids = homework_service.resolve_student_ids(
+            conn, request.args.get("students")
+        )
+        raw_statuses = request.args.get("statuses")
+        if raw_statuses is None:
+            legacy_status = request.args.get("status", "")
+            if legacy_status in homework_service.STATUSES:
+                statuses = [legacy_status]
+            else:
+                statuses = list(homework_service.STATUSES)
+        else:
+            statuses = []
+            for part in raw_statuses.split(","):
+                key = part.strip()
+                if key in homework_service.STATUSES and key not in statuses:
+                    statuses.append(key)
+        assignment = homework_service.get_assignment(
+            conn, assignment_id, student_ids=student_ids
+        )
+        if assignment is None:
+            abort(404)
+        page, page_size = paging.parse_page_args(request.args)
+        students, meta = homework_service.list_assignment_students(
+            conn, assignment_id, page, page_size, statuses, student_ids=student_ids
+        )
+        counts = homework_service.get_assignment_status_counts(
+            conn, assignment_id, student_ids=student_ids
+        )
+        own_subject = (g.account["subject"] or "").strip()
+        allowed = _subject_write_allowed(
+            own_subject, can("homework.subject.other"), assignment["subject"]
+        )
+        can_record = can("homework.record") and allowed
+        can_manage_this = can("homework.manage") and allowed
+        filter_data = {
+            "assignments": homework_service.list_assignments_brief(conn),
+            "students": homework_service.list_active_students_brief(conn),
+            "selected_student_ids": student_ids,
+        }
+        pager = build_pager(meta)
+        return render_template(
+            "homework_detail.html",
+            assignment=assignment,
+            students=students,
+            meta=meta,
+            counts=counts,
+            statuses=statuses,
+            pager=pager,
+            filter_data=filter_data,
+            can_record=can_record,
+            can_manage_this=can_manage_this,
+        )
+
+    @app.route("/homework/<int:assignment_id>/save", methods=["POST"])
+    @require_perm("homework.record")
+    def homework_save(assignment_id):
+        conn = db.get_db()
+        assignment = homework_service.get_assignment(conn, assignment_id)
+        if assignment is None:
+            abort(404)
+        own_subject = (g.account["subject"] or "").strip()
+        if not _subject_write_allowed(
+            own_subject, can("homework.subject.other"), assignment["subject"]
+        ):
+            return permissions.forbidden_response("homework.subject.other")
+        ok, message = homework_service.save_submissions(
+            conn, assignment_id, request.form
+        )
+        flash(message, "success" if ok else "error")
+        page = paging.parse_page(request.form.get("page", 1))
+        params = {}
+        for key in ("statuses", "students", "status"):
+            if key in request.form:
+                params[key] = request.form.get(key, "")
+        if page > 1:
+            params["page"] = page
+        return redirect(
+            url_for("homework_detail", assignment_id=assignment_id, **params)
+        )
+    # ---------- 成绩分析 ----------
+
+    def _active_students_brief(conn):
+        rows = conn.execute(
+            "SELECT id, student_no, name, group_name FROM students WHERE active = 1 "
+            "ORDER BY student_no ASC, id ASC"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def _exam_option(exam):
+        return {
+            "id": exam["id"],
+            "name": exam["name"],
+            "subject": exam["subject"],
+            "label": "%s（%s）" % (exam["name"], _exam_subject_label(exam["subject"])),
+        }
+
+    @app.route("/grades")
+    @require_perm("grades.view")
+    def grades_list():
+        conn = db.get_db()
+        selected_exam_ids = _resolve_selected_ids(
+            conn,
+            request.args.get("exams"),
+            "SELECT id FROM exams ORDER BY id ASC",
+        )
+        selected_student_ids = _resolve_selected_ids(
+            conn,
+            request.args.get("students"),
+            "SELECT id FROM students WHERE active = 1 ORDER BY student_no ASC, id ASC",
+        )
+        grade_settings = stats_service.get_grade_settings(conn)
+        requested_mode = (request.args.get("mode") or "").strip()
+        if requested_mode in stats_service.FORMULA_MODES:
+            formula_mode = requested_mode
+        else:
+            formula_mode = grade_settings["formula_mode"]
+        raw_bonus = request.args.get("bonus")
+        if raw_bonus in ("0", "1"):
+            include_bonus = raw_bonus == "1"
+        else:
+            include_bonus = grade_settings["include_bonus"]
+        levels = stats_service.list_grade_levels(conn)
+        records = stats_service.compute_grades(
+            conn,
+            exam_ids=selected_exam_ids,
+            student_ids=selected_student_ids,
+            formula_mode=formula_mode,
+            include_bonus=include_bonus,
+            levels=levels,
+        )
+        summary = stats_service.summarize(records, levels)
+        page, page_size = paging.parse_page_args(request.args)
+        meta = paging.page_meta(len(records), page, page_size)
+        paged_records = records[meta["offset"]:meta["offset"] + page_size]
+        all_exams = stats_service.list_exams(conn)
+        selected_exam_set = set(selected_exam_ids)
+        exams = [exam for exam in all_exams if exam["id"] in selected_exam_set]
+        effective_formula_mode = stats_service.resolve_formula_mode(formula_mode, exams)
+        students = _active_students_brief(conn)
+        filter_data = {
+            "exams": [_exam_option(exam) for exam in all_exams],
+            "students": students,
+            "selected_exam_ids": selected_exam_ids,
+            "selected_student_ids": selected_student_ids,
+        }
+        pager = build_pager(meta)
+        selection = {
+            "exam_ids": selected_exam_ids,
+            "student_ids": selected_student_ids,
+        }
+        return render_template(
+            "grades.html",
+            records=paged_records,
+            exams=exams,
+            summary=summary,
+            levels=levels,
+            meta=meta,
+            pager=pager,
+            selection=selection,
+            selected_exam_ids=selected_exam_ids,
+            selected_student_ids=selected_student_ids,
+            formula_mode=formula_mode,
+            effective_formula_mode=effective_formula_mode,
+            include_bonus=include_bonus,
+            grade_settings=grade_settings,
+            filter_data=filter_data,
+        )
+
+    @app.route("/grades/edit", methods=["GET", "POST"])
+    @require_perm("grades.record")
+    def grades_edit():
+        conn = db.get_db()
+        own_subject = (g.account["subject"] or "").strip()
+        allow_other = can("grades.subject.other")
+        all_exams = stats_service.list_exams(conn)
+        editable_exams = [
+            exam
+            for exam in all_exams
+            if _subject_write_allowed(own_subject, allow_other, exam["subject"])
+        ]
+        editable_ids = {exam["id"] for exam in editable_exams}
+        editable_exam_map = {exam["id"]: exam for exam in editable_exams}
+        active_students = _active_students_brief(conn)
+        active_student_ids = {student["id"] for student in active_students}
+
+        if request.method == "POST":
+            raw_exams = request.form.get("exams")
+            if raw_exams is None:
+                allowed_exam_ids = [exam["id"] for exam in editable_exams]
+            else:
+                parsed_exams = _parse_csv_ids(raw_exams) or []
+                allowed_exam_ids = [eid for eid in parsed_exams if eid in editable_ids]
+            allowed_exam_set = set(allowed_exam_ids)
+            page = paging.parse_page(request.form.get("page", 1))
+            cells = []
+            seen_cells = set()
+            for key in request.form.keys():
+                for prefix in ("score_", "bonus_", "absent_"):
+                    if not key.startswith(prefix):
+                        continue
+                    parts = key[len(prefix):].split("_")
+                    if len(parts) != 2:
+                        break
+                    try:
+                        student_id = int(parts[0])
+                        exam_id = int(parts[1])
+                    except ValueError:
+                        break
+                    pair = (student_id, exam_id)
+                    if pair not in seen_cells:
+                        seen_cells.add(pair)
+                        cells.append(pair)
+                    break
+            entries = []
+            error = None
+            for student_id, exam_id in cells:
+                if exam_id not in allowed_exam_set:
+                    continue
+                if student_id not in active_student_ids:
+                    continue
+                exam = editable_exam_map[exam_id]
+                absent_raw = (
+                    request.form.get("absent_%d_%d" % (student_id, exam_id)) or ""
+                ).strip().lower()
+                if absent_raw in ("1", "on", "true"):
+                    entries.append(("absent", exam_id, student_id, None, 0.0))
+                    continue
+                raw_score = (
+                    request.form.get("score_%d_%d" % (student_id, exam_id)) or ""
+                ).strip()
+                raw_bonus = (
+                    request.form.get("bonus_%d_%d" % (student_id, exam_id)) or ""
+                ).strip()
+                if raw_score == "":
+                    if raw_bonus != "":
+                        error = "附加分必须配合分数填写"
+                        break
+                    entries.append(("unset", exam_id, student_id, None, 0.0))
+                    continue
+                try:
+                    score_value = float(raw_score)
+                except ValueError:
+                    error = "分数必须是数字"
+                    break
+                if not math.isfinite(score_value):
+                    error = "分数必须是数字"
+                    break
+                min_score = float(exam["min_score"])
+                max_score = float(exam["max_score"])
+                if score_value < min_score or score_value > max_score:
+                    error = "分数必须在 %g 到 %g 之间" % (min_score, max_score)
+                    break
+                if raw_bonus == "":
+                    bonus_value = 0.0
+                else:
+                    try:
+                        bonus_value = float(raw_bonus)
+                    except ValueError:
+                        error = "附加分必须是数字"
+                        break
+                    if not math.isfinite(bonus_value):
+                        error = "附加分必须是数字"
+                        break
+                    bonus_max = float(exam["bonus_max"])
+                    if bonus_value < 0 or bonus_value > bonus_max:
+                        error = "附加分必须在 0 到 %g 之间" % bonus_max
+                        break
+                entries.append(
+                    ("scored", exam_id, student_id, score_value, bonus_value)
+                )
+            if error:
+                flash(error, "error")
+            else:
+                for kind, exam_id, student_id, score_value, bonus_value in entries:
+                    if kind == "absent":
+                        conn.execute(
+                            "INSERT INTO scores (exam_id, student_id, score, absent, bonus) "
+                            "VALUES (?, ?, NULL, 1, 0) "
+                            "ON CONFLICT(exam_id, student_id) DO UPDATE SET "
+                            "score = NULL, absent = 1, bonus = 0",
+                            (exam_id, student_id),
+                        )
+                    elif kind == "unset":
+                        conn.execute(
+                            "DELETE FROM scores WHERE exam_id = ? AND student_id = ?",
+                            (exam_id, student_id),
+                        )
+                    else:
+                        conn.execute(
+                            "INSERT INTO scores (exam_id, student_id, score, absent, bonus) "
+                            "VALUES (?, ?, ?, 0, ?) "
+                            "ON CONFLICT(exam_id, student_id) DO UPDATE SET "
+                            "score = excluded.score, absent = 0, bonus = excluded.bonus",
+                            (exam_id, student_id, score_value, bonus_value),
+                        )
+                conn.commit()
+                flash("成绩已保存", "success")
+            params = {}
+            if "exams" in request.form:
+                params["exams"] = request.form.get("exams", "")
+            if "students" in request.form:
+                params["students"] = request.form.get("students", "")
+            if page > 1:
+                params["page"] = page
+            return redirect(url_for("grades_edit", **params))
+
+        parsed_exams = _parse_csv_ids(request.args.get("exams"))
+        if parsed_exams is None:
+            selected_exam_ids = [exam["id"] for exam in editable_exams]
+        else:
+            selected_exam_ids = [eid for eid in parsed_exams if eid in editable_ids]
+        parsed_students = _parse_csv_ids(request.args.get("students"))
+        if parsed_students is None:
+            selected_student_ids = [student["id"] for student in active_students]
+        else:
+            selected_student_ids = [
+                sid for sid in parsed_students if sid in active_student_ids
+            ]
+        selected_student_set = set(selected_student_ids)
+        ordered_selected_students = [
+            student for student in active_students if student["id"] in selected_student_set
+        ]
+        selected_exam_set = set(selected_exam_ids)
+        displayed_exams = [
+            exam for exam in editable_exams if exam["id"] in selected_exam_set
+        ]
+        page, page_size = paging.parse_page_args(request.args)
+        meta = paging.page_meta(len(ordered_selected_students), page, page_size)
+        page_students = ordered_selected_students[
+            meta["offset"]:meta["offset"] + page_size
+        ]
+        displayed_exam_ids = [exam["id"] for exam in displayed_exams]
+        scores_map = {}
+        if page_students and displayed_exam_ids:
+            page_student_ids = [student["id"] for student in page_students]
+            placeholders_s = ",".join("?" for _ in page_student_ids)
+            placeholders_e = ",".join("?" for _ in displayed_exam_ids)
+            score_rows = conn.execute(
+                "SELECT exam_id, student_id, score, bonus, absent FROM scores "
+                "WHERE student_id IN (" + placeholders_s + ") "
+                "AND exam_id IN (" + placeholders_e + ")",
+                page_student_ids + displayed_exam_ids,
+            ).fetchall()
+            for row in score_rows:
+                scores_map[(row["exam_id"], row["student_id"])] = row
+        rows_out = []
+        for student in page_students:
+            values = {}
+            for exam in displayed_exams:
+                row = scores_map.get((exam["id"], student["id"]))
+                if row is None:
+                    values[exam["id"]] = {"score": "", "bonus": "", "absent": False}
+                elif row["absent"]:
+                    values[exam["id"]] = {"score": "", "bonus": "", "absent": True}
+                elif row["score"] is None:
+                    values[exam["id"]] = {"score": "", "bonus": "", "absent": False}
+                else:
+                    bonus_value = float(row["bonus"] or 0.0)
+                    values[exam["id"]] = {
+                        "score": "%g" % float(row["score"]),
+                        "bonus": "" if bonus_value == 0 else "%g" % bonus_value,
+                        "absent": False,
+                    }
+            rows_out.append(
+                {
+                    "id": student["id"],
+                    "student_no": student["student_no"],
+                    "name": student["name"],
+                    "scores": values,
+                }
+            )
+        subject_blocked = not allow_other and not own_subject
+        can_record_any = bool(editable_exams)
+        filter_exams = []
+        for exam in editable_exams:
+            item = dict(exam)
+            item["label"] = _exam_option(exam)["label"]
+            filter_exams.append(item)
+        filter_data = {
+            "exams": filter_exams,
+            "students": active_students,
+            "selected_exam_ids": selected_exam_ids,
+            "selected_student_ids": selected_student_ids,
+        }
+        pager = build_pager(meta)
+        return render_template(
+            "grades_edit.html",
+            displayed_exams=displayed_exams,
+            rows=rows_out,
+            meta=meta,
+            pager=pager,
+            filter_data=filter_data,
+            can_record_any=can_record_any,
+            subject_blocked=subject_blocked,
+            selected_exam_ids=selected_exam_ids,
+            selected_student_ids=selected_student_ids,
+        )
+
+    @app.route("/grades/exams", methods=["GET", "POST"])
+    @require_perm("grades.manage")
+    def grades_exams():
+        conn = db.get_db()
+        own_subject = (g.account["subject"] or "").strip()
+        subject_editable = can("grades.subject.other")
+        subject_blocked = not subject_editable and not own_subject
+        form = {
+            "name": "",
+            "weight": "",
+            "subject": own_subject,
+            "min_score": "0",
+            "max_score": "100",
+            "bonus_max": "0",
+        }
+        if request.method == "POST":
+            posted_subject = (request.form.get("subject") or "").strip()
+            form = {
+                "name": (request.form.get("name") or "").strip(),
+                "weight": (request.form.get("weight") or "").strip(),
+                "subject": posted_subject if subject_editable else own_subject,
+                "min_score": (request.form.get("min_score") or "0").strip(),
+                "max_score": (request.form.get("max_score") or "100").strip(),
+                "bonus_max": (request.form.get("bonus_max") or "0").strip(),
+            }
+            subject, subject_error = _resolve_subject(
+                own_subject, subject_editable, posted_subject
+            )
+            if subject_error:
+                flash(subject_error, "error")
+            else:
+                if subject_editable and not posted_subject:
+                    form["subject"] = subject
                 ok, message = stats_service.create_exam(
-                    conn, form["name"], form["weight"], subject
+                    conn,
+                    form["name"],
+                    form["weight"],
+                    subject,
+                    form["min_score"],
+                    form["max_score"],
+                    form["bonus_max"],
                 )
                 if ok:
                     flash(message, "success")
@@ -864,23 +1225,115 @@ def register_routes(app):
         weight_warnings = [
             item for item in subject_weights if abs(item["total"] - 1.0) > 1e-6
         ]
+        levels = stats_service.list_grade_levels(conn)
+        grade_settings = stats_service.get_grade_settings(conn)
         return render_template(
             "grades_exams.html",
             exams=exams,
             subject_weights=subject_weights,
             weight_warnings=weight_warnings,
+            levels=levels,
+            grade_settings=grade_settings,
             form=form,
             own_subject=own_subject,
             subject_editable=subject_editable,
             subject_blocked=subject_blocked,
         )
 
+    @app.route("/grades/exams/<int:exam_id>/edit", methods=["POST"])
+    @require_perm("grades.manage")
+    def grades_exam_edit(exam_id):
+        conn = db.get_db()
+        exam = stats_service.get_exam(conn, exam_id)
+        if exam is None:
+            abort(404)
+        own_subject = (g.account["subject"] or "").strip()
+        subject_editable = can("grades.subject.other")
+        if not _subject_write_allowed(own_subject, subject_editable, exam["subject"]):
+            return permissions.forbidden_response("grades.subject.other")
+        posted_subject = (request.form.get("subject") or "").strip()
+        if not subject_editable and posted_subject and posted_subject != own_subject:
+            return permissions.forbidden_response("grades.subject.other")
+        subject, subject_error = _resolve_subject(
+            own_subject, subject_editable, posted_subject
+        )
+        if subject_error:
+            flash(subject_error, "error")
+            return redirect(url_for("grades_exams"))
+        ok, message = stats_service.update_exam(
+            conn,
+            exam_id,
+            (request.form.get("name") or "").strip(),
+            (request.form.get("weight") or "").strip(),
+            subject,
+            (request.form.get("min_score") or "0").strip(),
+            (request.form.get("max_score") or "100").strip(),
+            (request.form.get("bonus_max") or "0").strip(),
+        )
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("grades_exams"))
+
+    @app.route("/grades/exams/<int:exam_id>/delete", methods=["POST"])
+    @require_perm("grades.manage")
+    def grades_exam_delete(exam_id):
+        conn = db.get_db()
+        exam = stats_service.get_exam(conn, exam_id)
+        if exam is None:
+            abort(404)
+        own_subject = (g.account["subject"] or "").strip()
+        if not _subject_write_allowed(
+            own_subject, can("grades.subject.other"), exam["subject"]
+        ):
+            return permissions.forbidden_response("grades.subject.other")
+        ok, message = stats_service.delete_exam(conn, exam_id)
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("grades_exams"))
+
+    @app.route("/grades/config", methods=["POST"])
+    @require_perm("grades.manage")
+    def grades_config_save():
+        ok, message = stats_service.update_grade_settings(
+            db.get_db(), request.form
+        )
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("grades_exams"))
+
+    @app.route("/grades/levels/add", methods=["POST"])
+    @require_perm("grades.manage")
+    def grades_level_add():
+        ok, message = stats_service.create_grade_level(
+            db.get_db(),
+            request.form.get("name", ""),
+            request.form.get("min_score", ""),
+        )
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("grades_exams"))
+
+    @app.route("/grades/levels/<int:level_id>/edit", methods=["POST"])
+    @require_perm("grades.manage")
+    def grades_level_edit(level_id):
+        ok, message = stats_service.update_grade_level(
+            db.get_db(),
+            level_id,
+            request.form.get("name", ""),
+            request.form.get("min_score", ""),
+        )
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("grades_exams"))
+
+    @app.route("/grades/levels/<int:level_id>/delete", methods=["POST"])
+    @require_perm("grades.manage")
+    def grades_level_delete(level_id):
+        ok, message = stats_service.delete_grade_level(db.get_db(), level_id)
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("grades_exams"))
     # ---------- 管理中心 ----------
 
     @app.route("/manage")
     def manage_index():
+        if permissions.can_access_class():
+            return redirect(url_for("manage_class"))
         for perm_key, endpoint in (
-            ("class.view", "manage_class"),
             ("account.view", "manage_accounts"),
             ("role.view", "manage_roles"),
             ("settings.view", "manage_settings"),
@@ -906,8 +1359,9 @@ def register_routes(app):
         return redirect(url_for("manage_class", **params) + "#students")
 
     @app.route("/manage/class")
-    @require_perm("class.view")
     def manage_class():
+        if not permissions.can_access_class():
+            return permissions.forbidden_response("class.view")
         conn = db.get_db()
         class_info = settings_service.get_all_settings(conn)
 
@@ -916,8 +1370,9 @@ def register_routes(app):
         if s_status not in ("1", "0", ""):
             s_status = "1"
         s_page = paging.parse_page(request.args.get("s_page", 1))
+        page_size = paging.request_page_size(request.args)
         students, s_meta = students_service.list_students_for_manage(
-            conn, s_page, 10, s_group, s_status
+            conn, s_page, page_size, s_group, s_status
         )
         group_counts = students_service.get_group_counts(conn, status=s_status)
         status_counts = students_service.get_status_counts(conn, s_group)
@@ -945,7 +1400,7 @@ def register_routes(app):
         else:
             filtered_teachers = all_teachers
         teachers, t_meta = accounts_service.paginate_items(
-            filtered_teachers, t_page, 10
+            filtered_teachers, t_page, page_size
         )
         t_pager = build_pager(t_meta, param_name="t_page")
         return render_manage(
@@ -1168,13 +1623,9 @@ def register_routes(app):
     @require_perm("role.view")
     def manage_roles():
         conn = db.get_db()
-        filter_key = request.args.get("filter", "all")
-        if filter_key not in ("all", "system", "custom"):
-            filter_key = "all"
-        page = paging.parse_page(request.args.get("page", 1))
-        roles = roles_service.list_visible_roles(conn, g.actor, filter_key)
-        counts = roles_service.role_filter_counts(conn, g.actor)
-        paged, meta = accounts_service.paginate_items(roles, page, 10)
+        page, page_size = paging.parse_page_args(request.args)
+        roles = roles_service.list_visible_roles(conn, g.actor)
+        paged, meta = accounts_service.paginate_items(roles, page, page_size)
         pager = build_pager(meta)
         return render_manage(
             "manage/roles.html",
@@ -1182,8 +1633,6 @@ def register_routes(app):
             "roles",
             roles=paged,
             meta=meta,
-            filter_key=filter_key,
-            counts=counts,
             pager=pager,
         )
 
@@ -1241,6 +1690,7 @@ def register_routes(app):
             return redirect(url_for("manage_role_permissions", role_id=role_id))
 
         role_perms = roles_service.effective_role_perms(conn, role)
+        implications = permissions.load_implications(conn)
         groups = []
         for group_name in permissions.PERMISSION_GROUPS:
             items = []
@@ -1255,7 +1705,9 @@ def register_routes(app):
                         "key": item["key"],
                         "name": item["name"],
                         "description": item["description"],
-                        "requires": " ".join(permissions.IMPLICATIONS.get(item["key"], ())),
+                        "requires": " ".join(
+                            permissions.implied_keys(item["key"], implications)
+                        ),
                         "checked": item["key"] in role_perms,
                         "disabled": not available,
                     }
@@ -1314,7 +1766,6 @@ def register_routes(app):
     @require_perm("settings.view")
     def manage_settings():
         conn = db.get_db()
-        values = settings_service.get_all_settings(conn)
         system_info = {
             "database": os.path.basename(app.config.get("DATABASE", db.DATABASE_PATH)),
             "accounts": accounts_service.count_accounts(conn),
@@ -1324,18 +1775,12 @@ def register_routes(app):
             "manage/settings.html",
             "manage/_settings_content.html",
             "settings",
-            values=values,
             system_info=system_info,
         )
 
-    @app.route("/manage/settings", methods=["POST"])
-    @require_perm("settings.edit")
-    def manage_settings_save():
-        ok, message = settings_service.update_system_settings(
-            db.get_db(), request.form
-        )
-        flash(message, "success" if ok else "error")
-        return redirect(url_for("manage_settings"))
+    @app.route("/personalize")
+    def personalize_page():
+        return render_template("personalize.html")
 
     @app.route("/404")
     def page_404():

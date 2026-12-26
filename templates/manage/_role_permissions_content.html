@@ -1,7 +1,6 @@
 <section class="card">
   <div class="card-head">
     <div>
-      <a class="link" href="{{ url_for('manage_roles') }}">← 返回角色权限</a>
       <h2>权限配置 {{ role.name }}</h2>
       <p><span>{{ "系统角色" if role.is_system else "自定义角色" }}</span><span>按模块分组配置</span></p>
     </div>
@@ -33,7 +32,7 @@
 
     {% if editable %}
     <div class="form-actions">
-      <a class="btn" href="{{ url_for('manage_roles') }}">取消</a>
+      <button type="button" class="btn" data-back>取消</button>
       <button type="submit" class="btn btn-primary">保存权限</button>
     </div>
     {% else %}

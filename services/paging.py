@@ -1,5 +1,37 @@
-ALLOWED_PAGE_SIZES = (10, 20, 50)
+from flask import has_request_context, request
+
+PAGE_SIZE_MIN = 1
+PAGE_SIZE_MAX = 100
 DEFAULT_PAGE_SIZE = 10
+
+
+def normalize_page_size(value, default=DEFAULT_PAGE_SIZE):
+    fallback = default
+    try:
+        fallback = int(fallback)
+    except (TypeError, ValueError):
+        fallback = DEFAULT_PAGE_SIZE
+    if fallback < PAGE_SIZE_MIN or fallback > PAGE_SIZE_MAX:
+        fallback = DEFAULT_PAGE_SIZE
+    try:
+        size = int(value)
+    except (TypeError, ValueError):
+        return fallback
+    if size < PAGE_SIZE_MIN or size > PAGE_SIZE_MAX:
+        return fallback
+    return size
+
+
+def request_page_size(args=None, default=DEFAULT_PAGE_SIZE):
+    fallback = normalize_page_size(default)
+    if not has_request_context():
+        return fallback
+    cookie_value = request.cookies.get("classmate_page_size")
+    if cookie_value is not None:
+        fallback = normalize_page_size(cookie_value, fallback)
+    if args is not None and args.get("page_size") is not None:
+        return normalize_page_size(args.get("page_size"), fallback)
+    return fallback
 
 
 def parse_page(value):
@@ -11,15 +43,8 @@ def parse_page(value):
 
 
 def parse_page_args(args, default_size=DEFAULT_PAGE_SIZE):
-    if default_size not in ALLOWED_PAGE_SIZES:
-        default_size = DEFAULT_PAGE_SIZE
     page = parse_page(args.get("page", 1))
-    try:
-        page_size = int(args.get("page_size", default_size))
-    except (TypeError, ValueError):
-        page_size = default_size
-    if page_size not in ALLOWED_PAGE_SIZES:
-        page_size = default_size
+    page_size = request_page_size(args, default_size)
     return page, page_size
 
 

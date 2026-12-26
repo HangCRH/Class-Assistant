@@ -53,6 +53,19 @@
   document.addEventListener("click", function (e) {
     var target = e.target;
     if (target && target.closest) {
+      var cancelBtn = target.closest("[data-details-cancel]");
+      if (cancelBtn) {
+        var details = cancelBtn.closest("details");
+        if (details) {
+          var form = cancelBtn.closest("form");
+          if (form) form.reset();
+          details.removeAttribute("open");
+          var summary = details.querySelector("summary");
+          if (summary) summary.focus();
+        }
+        e.preventDefault();
+        return;
+      }
       var backBtn = target.closest("[data-back]");
       if (backBtn) {
         window.history.back();
@@ -63,38 +76,6 @@
       if (!details.contains(e.target)) details.removeAttribute("open");
     });
   });
-
-  function refreshInpageTabs() {
-    document.querySelectorAll(".inpage-tabs").forEach(function (nav) {
-      var links = Array.prototype.slice.call(
-        nav.querySelectorAll('a[href^="#"]')
-      );
-      if (!links.length) return;
-      var hash = window.location.hash;
-      var active = null;
-      if (hash) {
-        active = links.find(function (link) {
-          return link.getAttribute("href") === hash;
-        });
-      }
-      if (!active) active = links[0];
-      links.forEach(function (link) {
-        link.classList.toggle("active", link === active);
-      });
-    });
-  }
-
-  document.addEventListener("click", function (e) {
-    var link = e.target && e.target.closest ? e.target.closest(".inpage-tabs a[href^='#']") : null;
-    if (!link) return;
-    var nav = link.closest(".inpage-tabs");
-    nav.querySelectorAll("a").forEach(function (item) {
-      item.classList.toggle("active", item === link);
-    });
-  });
-
-  window.addEventListener("hashchange", refreshInpageTabs);
-  refreshInpageTabs();
 
   function placeFlashNearAnchor() {
     var flashes = document.querySelector(".flashes");
@@ -111,6 +92,4 @@
   }
 
   placeFlashNearAnchor();
-
-  window.ClassMateLayout = { refresh: refreshInpageTabs };
 })();

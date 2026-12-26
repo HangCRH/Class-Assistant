@@ -2,50 +2,66 @@
 {% from "_pager.html" import render_pager %}
 {% block title %}录入成绩 {{ site_title }}{% endblock %}
 {% block page_title %}成绩分析{% endblock %}
-{% block page_desc %}<p>录入或修改学生成绩</p>{% endblock %}
+{% block page_desc %}<p>录入或修改学生成绩、缺考与附加分</p>{% endblock %}
 {% block content %}
 {% include "_tabs_grades.html" %}
+
+<div class="filter-bar" id="gradesEditFilterBar" data-page="grades-edit">
+  <button type="button" class="filter-btn" data-filter-open="exams">
+    <span class="filter-btn-label">考试</span>
+    <span class="filter-btn-value">已选 {{ filter_data.selected_exam_ids|length }} / {{ filter_data.exams|length }}</span>
+  </button>
+  <button type="button" class="filter-btn" data-filter-open="students">
+    <span class="filter-btn-label">学生</span>
+    <span class="filter-btn-value">已选 {{ filter_data.selected_student_ids|length }} / {{ filter_data.students|length }}</span>
+  </button>
+  <div class="filter-hint">留空且未勾选 = 未录入；勾选「缺考」表示该成绩项缺考，按 0 分计入；附加分仅在有附加分上限的成绩项显示。</div>
+</div>
+<script type="application/json" id="gradesEditFilterData">{{ filter_data|tojson }}</script>
+
 <section class="card">
   <div class="card-head">
     <div>
-      <a class="link" href="{{ url_for('grades_list') }}">← 返回成绩统计</a>
       <h2>录入成绩</h2>
-      <p><span>留空表示缺考，分数范围 0 到 100</span></p>
+      <p><span>当前显示所选考试列与所选学生行</span></p>
     </div>
   </div>
 
-  <div class="chips chips-sub">
-    <span class="chips-label">科目</span>
-    <a class="chip {% if not subject_filter %}active{% endif %}" href="{{ url_for('grades_edit') }}">全部<span class="num">{{ subject_counts.total }}</span></a>
-    {% for item in subject_counts.subjects %}
-    <a class="chip {% if subject_filter == item.name %}active{% endif %}" href="{{ url_for('grades_edit', subject=item.name) }}">{{ item.name }}<span class="num">{{ item.count }}</span></a>
-    {% endfor %}
-  </div>
-  <div class="chips">
-    <a class="chip {% if not exam_filter %}active{% endif %}" href="{{ url_for('grades_edit', subject=subject_filter) }}">全部成绩项</a>
-    {% for exam in exam_options %}
-    <a class="chip {% if exam_filter == exam.id|string %}active{% endif %}" href="{{ url_for('grades_edit', subject=subject_filter, exam=exam.id) }}">{{ exam.name }} <span class="tag">{{ exam.subject or "未分科" }}</span> {{ "%g"|format(exam.weight * 100) }}%</a>
-    {% endfor %}
-  </div>
+  {% if subject_blocked %}
+  <div class="notice warning">当前账号未设置任教学科，且没有操作其他科目的权限；请联系管理员在教师资料中设置科目后再录入成绩。</div>
+  {% endif %}
 
   {% if not displayed_exams %}
   <div class="empty">
-    还没有成绩项{% if can("grades.exam.create") %}，请先到<a class="link" href="{{ url_for('grades_exams') }}">成绩项设置</a>添加{% endif %}
+    {% if filter_data.exams|length == 0 %}
+    当前没有可录入的成绩项{% if can("grades.manage") %}，请先到<a class="link" href="{{ url_for('grades_exams') }}">成绩项设置</a>添加{% endif %}
+    {% else %}
+    未选择考试，请在筛选器中选择至少一项考试
+    {% endif %}
   </div>
   {% elif rows %}
   <form method="post" action="{{ url_for('grades_edit') }}">
     {{ csrf_field() }}
-    <input type="hidden" name="subject" value="{{ subject_filter }}">
-    <input type="hidden" name="exam" value="{{ exam_filter }}">
+    {% if selected_exam_ids|length != filter_data.exams|length %}
+    <input type="hidden" name="exams" value="{{ selected_exam_ids|join(',') }}">
+    {% endif %}
+    {% if selected_student_ids|length != filter_data.students|length %}
+    <input type="hidden" name="students" value="{{ selected_student_ids|join(',') }}">
+    {% endif %}
     <input type="hidden" name="page" value="{{ meta.page }}">
     <div class="table-wrap">
-      <table class="table">
+      <table class="table grades-edit-table">
         <thead>
           <tr>
             <th>学号</th>
             <th>姓名</th>
             {% for exam in displayed_exams %}
-            <th>{{ exam.name }} <span class="tag">{{ exam.subject or "未分科" }}</span> {{ "%g"|format(exam.weight * 100) }}%</th>
+            <th class="score-head">
+              {{ exam.name }}
+              <span class="tag">{{ exam.subject or "未分科" }}</span>
+              {{ "%g"|format(exam.weight * 100) }}%
+              <span class="grade-range-hint">{{ "%g"|format(exam.min_score) }}–{{ "%g"|format(exam.max_score) }}{% if exam.bonus_max > 0 %} / 附加 {{ "%g"|format(exam.bonus_max) }}{% endif %}</span>
+            </th>
             {% endfor %}
           </tr>
         </thead>
@@ -55,8 +71,17 @@
             <td>{{ row.student_no }}</td>
             <td>{{ row.name }}</td>
             {% for exam in displayed_exams %}
-            <td>
-              <input class="score-input" type="number" name="score_{{ row.id }}_{{ exam.id }}" value="{{ row.scores[exam.id] }}" min="0" max="100" step="0.1" placeholder="留空表示缺考" inputmode="decimal">
+            {% set cell = row.scores[exam.id] %}
+            <td class="score-cell">
+              <input class="score-input" type="number" name="score_{{ row.id }}_{{ exam.id }}" value="{{ cell.score }}" min="{{ exam.min_score }}" max="{{ exam.max_score }}" step="0.1" placeholder="{{ '缺考' if cell.absent else '未录入' }}" inputmode="decimal">
+              {% if exam.bonus_max > 0 %}
+              <input class="bonus-input" type="number" name="bonus_{{ row.id }}_{{ exam.id }}" value="{{ cell.bonus }}" min="0" max="{{ exam.bonus_max }}" step="0.1" placeholder="附加" inputmode="decimal" aria-label="附加分">
+              {% endif %}
+              <label class="absent-option">
+                <input type="checkbox" name="absent_{{ row.id }}_{{ exam.id }}" value="1" {% if cell.absent %}checked{% endif %}
+                {% if not can("grades.record") %}disabled{% endif %}>
+                <span>缺考</span>
+              </label>
             </td>
             {% endfor %}
           </tr>
@@ -65,12 +90,16 @@
       </table>
     </div>
     <div class="toolbar toolbar-between">
+      {% if can("grades.record") %}
       <button type="submit" class="btn btn-primary">保存成绩</button>
+      {% else %}
+      <span class="muted">只读查看，当前账号没有录入成绩权限</span>
+      {% endif %}
     </div>
   </form>
   {{ render_pager(pager, "人") }}
   {% else %}
-  <div class="empty">还没有学生，请先到班级设置添加学生</div>
+  <div class="empty">当前筛选下没有学生</div>
   {% endif %}
 </section>
 {% endblock %}

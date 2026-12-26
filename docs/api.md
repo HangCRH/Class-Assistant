@@ -88,9 +88,9 @@ ClassMate 班级助手的 JSON 接口约定。所有接口位于 `/api/` 下，�
 | 参数 | 类型 | 默认 | 规则 |
 |---|---|---|---|
 | `page` | 整数 | `1` | 非数字或 `< 1` 一律按 `1` 处理 |
-| `page_size` | 整数 | `10` | 只接受 `{10, 20, 50}`，其他值回退默认值 |
+| `page_size` | 整数 | `10` | 接受 1–100 的整数；缺省时依次使用 cookie `classmate_page_size`、默认值 10；越界或非数字回退默认值 |
 
-**参数非法不返回 400，直接回退默认值**，保证用户手改 URL 时仍能看到正常页面。
+**参数非法不返回 400，直接回退默认值**，保证用户手改 URL 时仍能看到正常页面。个人「个性化」设置的每页条数保存在浏览器 `localStorage`，并由 `static/js/personalize-init.js` 同步到 cookie `classmate_page_size`，服务端分页读取该 cookie。
 
 ### 响应元数据
 
@@ -133,14 +133,14 @@ ClassMate 班级助手的 JSON 接口约定。所有接口位于 `/api/` 下，�
 GET /api/students
 ```
 
-**权限**：已登录账号（学生名单为基线只读权限，不需要额外权限键）
+**权限**：已登录账号（学生名单为基线只读权限，不需要额外权限键）。其中 `weight_mult` 仅在当前账号拥有 `class.view` 或任一 `student.*` 权限时返回，其他账号响应不包含该字段。
 
 **查询参数**
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `page` | int | 页码，默认 1 |
-| `page_size` | int | 每页条数，默认 10，允许 10 / 20 / 50 |
+| `page_size` | int | 每页条数，默认 10，允许 1–100 的整数 |
 | `q` | string | 按学号或姓名模糊搜索，`strip()` 后最长 50 字符 |
 | `group` | string | 按分组精确匹配，空串表示全部 |
 
@@ -176,7 +176,7 @@ GET /api/students
 | `student_no` | string | 学号 |
 | `name` | string | 姓名 |
 | `group_name` | string | 分组，可能为空串 |
-| `weight_mult` | float | 必点系数 |
+| `weight_mult` | float | 必点系数；仅拥有 `class.view` 或任一 `student.*` 权限时返回，否则不包含该字段 |
 | `call_times` | int | 累计被点次数，没被点过为 0 |
 
 **当前用途**
@@ -185,7 +185,7 @@ GET /api/students
 |---|---|
 | 学生名单页搜索 | 输入关键字 `q` 按学号或姓名模糊查询，防抖后请求 |
 | 学生名单页分组筛选 | `group=第一组` 精确筛选，切换后重置到第 1 页 |
-| 学生名单页翻页 | `page` / `page_size` 控制每页 10 条 |
+| 学生名单页翻页 | `page` / `page_size` 控制每页条数（默认 10，可由个性化设置 1–100） |
 | 空状态与错误处理 | 无结果返回 `items: []`，前端显示「没有找到匹配的学生」 |
 
 **可能用途**
@@ -203,9 +203,10 @@ GET /api/students
 **注意事项**
 
 - 只返回 `active = 1` 的学生。
+- `weight_mult` 属于管理字段：无 `class.view` 且无任一 `student.*` 权限的账号不会收到该字段。
 - `call_times` 用 `COUNT(c.id)` 统计，不能用 `COUNT(*)`（LEFT JOIN 会把没点过的学生算成 1）。
 - `q` 搜索使用 `LIKE ? ESCAPE '\'`，并转义 `%`、`_`、`\`。
-- 每页条数受白名单限制，不能一次拉全表，导出需按页循环。
+- 每页条数限制在 1–100，服务端会校验并回退默认值，防止一次请求拉全表。
 
 ---
 
@@ -273,7 +274,7 @@ GET /api/accounts
 
 | 场景 | 用法 |
 |---|---|
-| 账号管理页翻页 | `page` / `page_size` 控制每页 10 个账号 |
+| 账号管理页翻页 | `page` / `page_size` 控制每页账号数（默认 10，可由个性化设置 1–100） |
 | 展示角色名称 | 用 `role_name` 显示中文角色，而非 `role_code` |
 
 **可能用途**
@@ -295,7 +296,7 @@ GET /api/accounts
 
 ---
 
-### 5.3 加权点名
+### 5.3 随机点名
 
 ```
 POST /api/rollcall
@@ -307,9 +308,11 @@ POST /api/rollcall
 
 **处理逻辑**
 
-1. 调用加权点名算法，计算候选池、权重、概率并抽取一名学生
+1. 调用随机点名算法，计算在册学生候选池、权重、概率并抽取一名学生
 2. 把抽中结果写入 `call_records`
-3. 返回本次结果
+3. 写入后重新计算候选池、平均被点次数、抽中学生状态，并返回本次结果
+
+平均被点次数只统计在册学生；最近 5 条记忆窗口只读取在册学生的点名记录。
 
 **响应示例（成功）**
 
@@ -321,20 +324,20 @@ POST /api/rollcall
       "id": 12,
       "student_no": "24012",
       "name": "张三",
-      "called": 1,
-      "gap": 0.8,
-      "weight": 1.4,
-      "prob": 0.042
+      "called": 2,
+      "gap": 0.6,
+      "weight": 1.3,
+      "prob": 0.0
     },
     "pool": [
       {
-        "id": 12,
-        "student_no": "24012",
-        "name": "张三",
+        "id": 13,
+        "student_no": "24013",
+        "name": "李四",
         "called": 1,
-        "gap": 0.8,
-        "weight": 1.4,
-        "prob": 0.042
+        "gap": 1.6,
+        "weight": 1.8,
+        "prob": 0.045
       }
     ],
     "average": 0.35,
@@ -348,15 +351,15 @@ POST /api/rollcall
 
 | 字段 | 说明 |
 |---|---|
-| `chosen` | 本次抽中的学生，结构同候选池单条 |
-| `pool` | 全部候选学生（已按权重降序排列） |
+| `chosen` | 本次抽中的学生（抽取后状态：`called` 已包含本次，`gap` / `weight` 按最新平均计算；若已被记忆窗口排除，`prob` 为 0） |
+| `pool` | 抽取后的候选学生（已按权重降序排列，刚抽中的学生通常不在其中） |
 | `called` | 该生累计被点次数 |
-| `gap` | 欠点度（平均被点次数 − 该生被点次数），保留 2 位小数 |
+| `gap` | 欠点度（在册学生平均被点次数 − 该生被点次数），保留 2 位小数 |
 | `weight` | 权重，保留 3 位小数 |
-| `prob` | 抽中概率（权重 ÷ 权重总和），保留 4 位小数 |
-| `average` | 班级平均被点次数 |
-| `total_calls` | 累计点名总次数 |
-| `window` | 本次被排除的最近点过的学生 id 列表（最多 5 个） |
+| `prob` | 下次抽取概率（权重 ÷ 当前候选池权重总和），保留 4 位小数；不在候选池为 0 |
+| `average` | 在册学生平均被点次数（不含已移出学生的历史记录） |
+| `total_calls` | 累计点名总次数（含全部历史记录） |
+| `window` | 抽取后的记忆窗口中被排除的最近在册学生 id 列表（最多 5 个） |
 | `ranking` | 附加字段：点名后的被点次数榜（前 12 名），供页面局部刷新 |
 | `history` | 附加字段：点名后的最近点名记录（15 条），供页面局部刷新 |
 
@@ -403,6 +406,35 @@ HTTP 状态码 `400`。
 - 前端点击「开始点名」后应禁用按钮，直到响应返回，防止连点产生多条记录。
 - 该接口是唯一的写操作 API，依赖同源 Cookie；不提供跨站调用场景。
 
+### 5.4 班级信息
+
+```
+GET /api/class/info
+```
+
+**权限**：`class.view`（响应 403 JSON 表示无权限）
+
+**响应示例**
+
+```json
+{
+  "ok": true,
+  "data": {
+    "class_name": "示例班级 1 班",
+    "class_term": "2026-2027 学年第一学期",
+    "class_school": "示例中学",
+    "class_note": "演示数据，仅供功能展示"
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `class_name` | 班级名称（首页副标题、浏览器标题、CSV 导出） |
+| `class_term` | 学年学期（首页副标题、浏览器标题、CSV 导出） |
+| `class_school` | 学校（首页副标题、CSV 导出） |
+| `class_note` | 备注（首页账号卡片、CSV 导出） |
+
 ## 6. 后端实现对应
 
 | 文件 | 职责 |
@@ -412,16 +444,24 @@ HTTP 状态码 `400`。
 | `services/auth.py` | 登录、`before_request` 加载当前账号与有效权限 |
 | `services/paging.py` | `parse_page_args()`、`page_meta()`、`like_pattern()` |
 | `services/students.py` | 学生筛选与分页查询，页面路由与 API 共用 |
-| `services/rollcall.py` | 加权点名算法与历史记录 |
+| `services/rollcall.py` | 随机点名算法与历史记录 |
 | `app.py` | 调用 `api.init_app(app)`；`before_request` 区分 API 与页面路由 |
 
 ### 统一辅助函数
 
 ```python
+PAGE_SIZE_MIN = 1
+PAGE_SIZE_MAX = 100
 DEFAULT_PAGE_SIZE = 10
-ALLOWED_PAGE_SIZES = (10, 20, 50)
 
-def parse_page_args(args, default_size=10):
+def normalize_page_size(value, default=DEFAULT_PAGE_SIZE):
+    ...
+
+def request_page_size(args=None, default=DEFAULT_PAGE_SIZE):
+    # 查询参数 page_size > cookie classmate_page_size > default
+    ...
+
+def parse_page_args(args, default_size=DEFAULT_PAGE_SIZE):
     ...
 
 def page_meta(total, page, page_size):
@@ -469,7 +509,7 @@ def like_pattern(text):
 | 7 | 分页 `page` 越界由服务端修正并返回实际页码 |
 | 8 | 列表排序含唯一键，避免翻页重复或漏行 |
 | 9 | 500 错误不返回 Python 堆栈 |
-| 10 | 每页条数限制在白名单内，防止一次请求拉全表 |
+| 10 | 每页条数限制在 1–100，超范围回退 cookie/默认值，防止一次请求拉全表 |
 
 ## 9. 其他接口与可能扩展
 
@@ -484,11 +524,19 @@ def like_pattern(text):
 | `POST /manage/class/students/<id>/edit` | 编辑学生 / 必点系数 | `student.edit` |
 | `POST /manage/class/info` | 保存班级信息 | `class.edit` |
 | `POST /manage/class/teachers/<id>/edit` | 编辑教师资料（姓名 / 科目） | `account.edit` |
-| `GET/POST /homework/add` | 添加作业（非本人任教学科还需 `homework.subject.other`） | `homework.create` |
-| `POST /homework/<id>/save` | 保存提交情况 | `homework.edit` |
-| `GET /homework/export.csv` | 导出未交预警 CSV | `homework.export` |
-| `GET/POST /grades/exams` | 添加成绩项（非本人任教学科还需 `grades.subject.other`） | `grades.exam.create` |
-| `GET/POST /grades/edit` | 录入 / 保存成绩（支持 `subject`、`exam` 筛选） | `grades.edit` |
+| `GET/POST /homework/add` | 添加作业（非本人任教学科还需 `homework.subject.other`） | `homework.manage` |
+| `GET/POST /homework/<id>/edit` | 编辑作业 / 修改科目（非本人任教学科还需 `homework.subject.other`） | `homework.manage` |
+| `POST /homework/<id>/delete` | 删除作业并级联删除提交记录（需确认，非本人任教学科还需 `homework.subject.other`） | `homework.manage` |
+| `POST /homework/<id>/save` | 保存提交情况（支持 `submitted` / `late` / `missing` / `exempt`；非本人任教学科还需 `homework.subject.other`） | `homework.record` |
+| `GET /homework/export.csv` | 导出未交预警 CSV，URL 携带当前选中的作业与学生 | `homework.export` |
+| `GET/POST /grades/exams` | 成绩项设置页 / 新增成绩项（非本人任教学科还需 `grades.subject.other`） | `grades.manage` |
+| `POST /grades/exams/<id>/edit` | 编辑成绩项字段（名称 / 科目 / 权重 / 最低分 / 满分 / 附加分上限；改科目或非本人科目还需 `grades.subject.other`） | `grades.manage` |
+| `POST /grades/exams/<id>/delete` | 删除成绩项并级联删除成绩（需确认；非本人科目还需 `grades.subject.other`） | `grades.manage` |
+| `POST /grades/config` | 保存默认计分公式设置（`formula_mode`、`include_bonus`） | `grades.manage` |
+| `POST /grades/levels/add` | 新增成绩等级 | `grades.manage` |
+| `POST /grades/levels/<id>/edit` | 修改成绩等级（名称 / 最低分） | `grades.manage` |
+| `POST /grades/levels/<id>/delete` | 删除成绩等级（至少保留一个等级） | `grades.manage` |
+| `GET/POST /grades/edit` | 录入 / 保存成绩（查询参数 `exams`、`students`；保存提交 `score_*` / `bonus_*` / `absent_*` 字段；非本人任教学科还需 `grades.subject.other`） | `grades.record` |
 | `GET/POST /manage/accounts/add` | 添加账号 | `account.create` |
 | `POST /manage/accounts/<id>/reset` | 重置密码 | `account.edit` |
 | `POST /manage/accounts/<id>/toggle` | 启用 / 停用账号 | `account.edit` |
@@ -497,7 +545,8 @@ def like_pattern(text):
 | `POST /manage/roles/<id>/edit` | 修改角色名称 / 说明 | `role.edit` |
 | `GET/POST /manage/roles/<id>/permissions` | 保存权限矩阵 | `role.grant` |
 | `POST /manage/roles/<id>/delete` | 删除自定义角色 | `role.delete` |
-| `GET/POST /manage/settings` | 保存系统设置 | `settings.edit` |
+| `GET /manage/settings` | 查看只读系统信息 | `settings.view` |
+| `GET /personalize` | 个性化设置页（浏览器 localStorage） | 已登录 |
 
 > 页面结构、路由与权限的完整定义以 [features.md](./features.md) 为准。
 
@@ -510,12 +559,21 @@ def like_pattern(text):
 | `GET /api/rollcall/history?page=` | 点名页历史分页、导出点名记录 | `rollcall.view` |
 | `GET /api/homework/warnings` | 首页预警卡片局部刷新、导出前预览 | `homework.view` |
 | `GET /api/grades/summary` | 首页平均分卡片、成绩分布局部刷新 | `grades.view` |
-
-页面筛选补充：`GET /grades` 支持 `subject`（科目名，需为现有成绩项科目之一）与 `group` 组合筛选；选择 `subject` 后总评、排名、统计与分数段均按该科目的成绩项重算。`GET /grades/edit` 支持 `subject` 与 `exam` 组合筛选。作业列表和成绩项列表返回的 `subject` 为科目标签（历史空值显示「未分科」）。
 | `GET /api/roles` | 角色管理页、账号表单角色下拉动态加载 | `role.view` |
 | `GET /api/me` | 获取当前登录账号信息（展示名称、类型、科目、角色）与权限集合，供首页和按钮控制 | 已登录 |
-| `GET /api/settings` | 读取系统设置 | `settings.view` |
-| `GET /api/class/info` | 读取班级名称、学年学期等班级信息 | `class.view` |
+| `GET /api/settings` | 读取系统设置（当前系统信息页只读，暂无此接口） | `settings.view` |
+
+页面查询参数补充（服务端页面路由，不是 JSON 接口）：
+
+| 路由 | 查询参数 | 说明 |
+|---|---|---|
+| `GET /grades` | `exams`、`students`、`mode`、`bonus`、`page` | `exams` / `students` 为多选 id 列表（重复参数）；缺省表示默认全选，显式空值表示不选任何项；`mode` 取 `auto` / `raw` / `normalized`；`bonus` 取 `1` / `0`；筛选应用后重置到第 1 页 |
+| `GET /grades/edit` | `exams`、`students`、`page` | 同上，多选成绩项与学生；缺省全选，显式空值表示不选 |
+| `GET /homework` | 多选作业 / 学生、状态多选、`page` | 查询参数携带当前多选范围与状态，用于刷新与后退保持 |
+| `GET /homework/<id>` | 多选学生、状态多选、`page` | 作业详情绑定单个作业，通过作业选择器切换到其他 `/homework/<id>` |
+| `GET /homework/export.csv` | 多选作业 / 学生 | URL 携带当前选中范围，CSV 内容与文件名仍包含班级信息 |
+
+作业列表与成绩项列表返回的 `subject` 为科目标签（历史空值显示「未分科」）。
 
 写操作如果走 JSON 接口，需要考虑 CSRF 防护与更明确的请求校验。
 

@@ -24,7 +24,7 @@ ClassMate 的视觉风格约定。参考 [demo/index.html](../demo/index.html) �
 | 图标只留在左侧导航 | 除侧边栏菜单图标外，页面内容不使用 icon；箭头、对勾用纯 CSS 绘制 |
 | 状态标签用文字颜色 | 成功 / 警告 / 危险只改文字颜色，不加胶囊底色 |
 | 不用符号拼接信息 | 不使用 `·`、`/` 或逗号串联字段；学号与分组分开放置，统计信息用留白分隔 |
-| 浅色为默认 | 深色与跟随系统作为可选模式，默认仍为浅色 |
+| 跟随系统为默认 | 浅色与深色作为可选模式，默认跟随操作系统偏好 |
 | CSS 变量写注释 | 每个 `--变量` 定义处用行内注释写明用途 |
 
 ## 2. 颜色变量
@@ -34,7 +34,7 @@ ClassMate 的视觉风格约定。参考 [demo/index.html](../demo/index.html) �
 **要求**：CSS 变量定义处必须写行内注释说明用途，正式 `app.css` 与 `demo/index.html` 保持一致。注释写法如下：
 
 ```css
-/* ========== 浅色主题（默认） ========== */
+/* ========== 浅色主题 ========== */
 :root {
   color-scheme: light;               /* 原生滚动条等系统控件使用浅色 */
 
@@ -95,7 +95,7 @@ html[data-theme="dark"] {
 }
 ```
 
-### 浅色（默认）
+### 浅色
 
 | 变量 | 取值 | 用途 |
 |---|---|---|
@@ -343,7 +343,7 @@ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
 - 只通过 `html[data-theme="light" | "dark"]` 切换变量。
 - 持久化键：`localStorage["classmate-theme"]`，只存 `light` / `dark` / `system`。
 - `system` 使用 `matchMedia("(prefers-color-scheme: dark)")` 解析，并监听系统主题变化。
-- 默认模式为 `light`。
+- 默认模式为 `system`（跟随系统）；首次访问未保存偏好时按系统深浅色解析。
 - 正式模板中把读取 localStorage 和设置 `data-theme` 的初始化脚本放在 `<head>` 内的小段脚本里，避免首屏闪烁。
 
 ## 8. 交互与动效

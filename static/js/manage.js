@@ -45,9 +45,6 @@
     if (window.ClassMateAccountForm) {
       window.ClassMateAccountForm.initAll(content);
     }
-    if (window.ClassMateLayout) {
-      window.ClassMateLayout.refresh();
-    }
   }
 
   function renderLoadError(url, push) {

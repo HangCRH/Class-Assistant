@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}编辑作业 {{ site_title }}{% endblock %}
+{% block page_title %}作业统计{% endblock %}
+{% block page_desc %}<p>编辑作业信息</p>{% endblock %}
+{% block topbar_actions %}
+<a class="btn" href="{{ url_for('homework_detail', assignment_id=assignment.id) }}">返回作业明细</a>
+{% endblock %}
+{% block content %}
+{% include "_tabs_homework.html" %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>编辑作业</h2>
+      <p><span>{{ assignment.title }}</span></p>
+    </div>
+  </div>
+  {% if subject_blocked %}
+  <div class="notice warning">当前账号未设置任教学科，请联系管理员在教师资料中设置科目后再编辑作业。</div>
+  {% endif %}
+  <form method="post" action="{{ url_for('homework_edit', assignment_id=assignment.id) }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="title">作业名称</label>
+      <input id="title" name="title" type="text" maxlength="100" required value="{{ form.title }}">
+    </div>
+    <div class="form-row">
+      <label for="subject">科目</label>
+      <input id="subject" name="subject" type="text" maxlength="50" required value="{{ form.subject }}" {% if not subject_editable %}readonly{% endif %} placeholder="{% if subject_editable %}可填写其他科目{% else %}本人任教学科{% endif %}">
+    </div>
+    <div class="form-row">
+      <label for="due_date">截止日期</label>
+      <input id="due_date" name="due_date" type="date" required value="{{ form.due_date }}">
+    </div>
+    <div class="form-row form-row-wide">
+      <label for="description">说明</label>
+      <textarea id="description" name="description" maxlength="500" rows="3">{{ form.description }}</textarea>
+    </div>
+    <div class="form-actions form-row-wide">
+      <a class="btn" href="{{ url_for('homework_detail', assignment_id=assignment.id) }}">取消</a>
+      <button type="submit" class="btn btn-primary" {% if subject_blocked %}disabled{% endif %}>保存修改</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

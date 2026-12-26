@@ -3,8 +3,6 @@
     <div>
       {% if back == "teachers" %}
       <a class="link" href="{{ url_for('manage_class') }}#teachers">← 返回教师管理</a>
-      {% else %}
-      <a class="link" href="{{ url_for('manage_accounts') }}">← 返回账号管理</a>
       {% endif %}
       <h2>{{ target.shown_name }}</h2>
       <p>
@@ -48,9 +46,6 @@
       <h2>角色信息</h2>
       <p><span>{{ target.role_name }}</span><span>{{ role_perm_count }} 项权限</span></p>
     </div>
-    {% if can("role.view") %}
-    <a class="link" href="{{ url_for('manage_roles') }}">查看角色权限</a>
-    {% endif %}
   </div>
 </section>
 

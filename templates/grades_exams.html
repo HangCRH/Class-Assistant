@@ -1,15 +1,81 @@
 {% extends "base.html" %}
 {% block title %}成绩项设置 {{ site_title }}{% endblock %}
 {% block page_title %}成绩分析{% endblock %}
-{% block page_desc %}<p>管理成绩项与权重</p>{% endblock %}
+{% block page_desc %}<p>管理成绩项、分数范围、附加分与等级规则</p>{% endblock %}
 {% block content %}
 {% include "_tabs_grades.html" %}
+
 <section class="card">
   <div class="card-head">
     <div>
-      <a class="link" href="{{ url_for('grades_list') }}">← 返回成绩统计</a>
+      <h2>全局成绩配置</h2>
+      <p><span>公式默认值与等级规则</span></p>
+    </div>
+  </div>
+  <p class="muted card-note">
+    白话公式：若所选成绩项满分完全相同，默认直接按权重求平均（裸分）；否则先把每项按满分折算成百分制，再按权重求平均。缺考按 0 分计入，未录入不参与，附加分可不计入；附加分不封顶，总评可超过 100。
+  </p>
+  <form method="post" action="{{ url_for('grades_config_save') }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="gradeFormulaMode">默认计算方式</label>
+      <select id="gradeFormulaMode" name="formula_mode">
+        <option value="auto" {% if grade_settings.formula_mode == "auto" %}selected{% endif %}>自动（满分一致用裸分，否则归一化到 100）</option>
+        <option value="raw" {% if grade_settings.formula_mode == "raw" %}selected{% endif %}>强制裸分</option>
+        <option value="normalized" {% if grade_settings.formula_mode == "normalized" %}selected{% endif %}>强制归一化到 100</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>附加分</label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="include_bonus" value="1" {% if grade_settings.include_bonus %}checked{% endif %}>
+        <span>默认计入附加分（可在成绩分析页临时关闭）</span>
+      </label>
+    </div>
+    <div class="form-actions form-row-wide">
+      <button type="submit" class="btn btn-primary">保存成绩配置</button>
+    </div>
+  </form>
+
+  <div class="card-head compact section-gap">
+    <div>
+      <h2>等级配置</h2>
+      <p><span>总评大于等于下限时落入该等级；最高等级无上限，默认四档</span></p>
+    </div>
+  </div>
+  {% if levels %}
+  <ul class="list">
+    {% for level in levels %}
+    <li>
+      <form method="post" action="{{ url_for('grades_level_edit', level_id=level.id) }}" class="inline-form-row level-edit-form">
+        {{ csrf_field() }}
+        <input name="name" type="text" maxlength="50" required value="{{ level.name }}" aria-label="等级名称" placeholder="等级名称">
+        <input name="min_score" type="number" step="0.1" required value="{{ "%g"|format(level.min_score) }}" aria-label="最低分" placeholder="最低分">
+        <button type="submit" class="btn btn-small btn-primary">保存</button>
+      </form>
+      <form method="post" action="{{ url_for('grades_level_delete', level_id=level.id) }}" data-confirm="确定删除等级「{{ level.name }}」吗？至少需要保留一个等级。" class="inline-action">
+        {{ csrf_field() }}
+        <button type="submit" class="btn btn-small btn-danger">删除</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">还没有等级配置</div>
+  {% endif %}
+  <form method="post" action="{{ url_for('grades_level_add') }}" class="inline-form-row level-edit-form">
+    {{ csrf_field() }}
+    <input name="name" type="text" maxlength="50" required placeholder="新等级名称，如 良好" aria-label="新等级名称">
+    <input name="min_score" type="number" step="0.1" required placeholder="最低分" aria-label="新等级最低分">
+    <button type="submit" class="btn btn-primary">添加等级</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
       <h2>成绩项设置</h2>
-      <p><span>权重合计建议为 100%</span></p>
+      <p><span>权重合计建议为 100%；最低分仅作输入下限，满分用于归一化</span></p>
     </div>
   </div>
 
@@ -21,14 +87,41 @@
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>成绩项名称</th><th>科目</th><th>权重</th></tr>
+        <tr><th>成绩项名称</th><th>科目</th><th>权重</th><th>分数范围</th><th>附加分上限</th><th>操作</th></tr>
       </thead>
       <tbody>
         {% for exam in exams %}
+        {% set subject_ok = can("grades.subject.other") or (current_account.subject and exam.subject == current_account.subject) %}
         <tr>
           <td>{{ exam.name }}</td>
           <td><span class="tag">{{ exam.subject or "未分科" }}</span></td>
           <td>{{ "%g"|format(exam.weight) }}（{{ "%g"|format(exam.weight * 100) }}%）</td>
+          <td>{{ "%g"|format(exam.min_score) }}–{{ "%g"|format(exam.max_score) }}</td>
+          <td>{{ "%g"|format(exam.bonus_max) }}</td>
+          <td class="actions-cell">
+            {% if subject_ok %}
+            <details class="inline-details row-details">
+              <summary class="link"><span class="when-closed">编辑</span><span class="when-open">取消编辑</span></summary>
+              <form method="post" action="{{ url_for('grades_exam_edit', exam_id=exam.id) }}" class="inline-form-row">
+                {{ csrf_field() }}
+                <input name="name" type="text" maxlength="50" required value="{{ exam.name }}" aria-label="成绩项名称">
+                <input name="subject" type="text" maxlength="50" required value="{{ exam.subject }}" aria-label="科目" {% if not subject_editable %}readonly{% endif %}>
+                <input name="weight" type="number" step="0.01" min="0.01" required value="{{ "%g"|format(exam.weight) }}" aria-label="权重">
+                <input name="min_score" type="number" step="0.1" min="0" required value="{{ "%g"|format(exam.min_score) }}" aria-label="最低分">
+                <input name="max_score" type="number" step="0.1" min="0.1" required value="{{ "%g"|format(exam.max_score) }}" aria-label="满分">
+                <input name="bonus_max" type="number" step="0.1" min="0" required value="{{ "%g"|format(exam.bonus_max) }}" aria-label="附加分上限">
+                <button type="button" class="btn btn-small" data-details-cancel>取消</button>
+                <button type="submit" class="btn btn-small btn-primary">保存</button>
+              </form>
+            </details>
+            <form method="post" action="{{ url_for('grades_exam_delete', exam_id=exam.id) }}" data-confirm="确定删除成绩项「{{ exam.name }}」吗？该成绩项下所有成绩将一并删除，且无法恢复。" class="inline-action">
+              {{ csrf_field() }}
+              <button type="submit" class="btn btn-small btn-danger">删除</button>
+            </form>
+            {% else %}
+            <span class="muted">无权限操作该科目</span>
+            {% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
@@ -46,7 +139,7 @@
   {% if subject_blocked %}
   <div class="notice warning">当前账号未设置任教学科，请联系管理员在教师资料中设置科目后再添加成绩项。</div>
   {% endif %}
-  <form method="post" action="{{ url_for('grades_exams') }}" class="form-grid form-grid-inline form-grid-exam">
+  <form method="post" action="{{ url_for('grades_exams') }}" class="form-grid">
     {{ csrf_field() }}
     <div class="form-row">
       <label for="examName">名称</label>
@@ -54,13 +147,25 @@
     </div>
     <div class="form-row">
       <label for="examSubject">科目</label>
-      <input id="examSubject" name="subject" type="text" maxlength="50" required value="{{ form.subject }}" {% if not subject_editable %}readonly{% endif %} placeholder="{% if subject_editable %}默认本人任教学科，可填写其他科目{% else %}本人任教学科{% endif %}">
+      <input id="examSubject" name="subject" type="text" maxlength="50" required value="{{ form.subject }}" {% if not subject_editable %}readonly{% endif %} placeholder="{% if subject_editable %}可填写其他科目{% else %}本人任教学科{% endif %}">
     </div>
     <div class="form-row">
       <label for="examWeight">权重</label>
       <input id="examWeight" name="weight" type="number" step="0.01" min="0.01" required value="{{ form.weight }}" placeholder="例如 0.3">
     </div>
-    <div class="form-actions">
+    <div class="form-row">
+      <label for="examMinScore">最低分</label>
+      <input id="examMinScore" name="min_score" type="number" step="0.1" min="0" required value="{{ form.min_score|default('0') }}">
+    </div>
+    <div class="form-row">
+      <label for="examMaxScore">满分</label>
+      <input id="examMaxScore" name="max_score" type="number" step="0.1" min="0.1" required value="{{ form.max_score|default('100') }}">
+    </div>
+    <div class="form-row">
+      <label for="examBonusMax">附加分上限</label>
+      <input id="examBonusMax" name="bonus_max" type="number" step="0.1" min="0" required value="{{ form.bonus_max|default('0') }}">
+    </div>
+    <div class="form-actions form-row-wide">
       <button type="submit" class="btn btn-primary" {% if subject_blocked %}disabled{% endif %}>添加成绩项</button>
     </div>
   </form>

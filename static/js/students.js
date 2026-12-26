@@ -59,9 +59,13 @@
     var mySeq = (seq += 1);
     var params = new URLSearchParams();
     params.set("page", String(state.page));
-    params.set("page_size", "10");
     if (state.q) params.set("q", state.q);
     if (state.group) params.set("group", state.group);
+    var pageSize =
+      window.ClassMatePersonalize && window.ClassMatePersonalize.getPageSize
+        ? window.ClassMatePersonalize.getPageSize()
+        : 10;
+    params.set("page_size", String(pageSize));
 
     fetch("/api/students?" + params.toString(), {
       headers: { Accept: "application/json" },

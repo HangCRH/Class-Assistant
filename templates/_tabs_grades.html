@@ -1,9 +1,9 @@
 <nav class="tabs" aria-label="成绩分析标签">
   <a class="tab {% if request.endpoint == 'grades_list' %}active{% endif %}" href="{{ url_for('grades_list') }}">成绩统计</a>
-  {% if can("grades.edit") %}
+  {% if can("grades.record") %}
   <a class="tab {% if request.endpoint == 'grades_edit' %}active{% endif %}" href="{{ url_for('grades_edit') }}">录入成绩</a>
   {% endif %}
-  {% if can("grades.exam.create") %}
+  {% if can("grades.manage") %}
   <a class="tab {% if request.endpoint == 'grades_exams' %}active{% endif %}" href="{{ url_for('grades_exams') }}">成绩项设置</a>
   {% endif %}
 </nav>
