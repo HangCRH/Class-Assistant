@@ -88,6 +88,7 @@
       {% endif %}
     </div>
   </div>
+  <p class="muted card-note">点击在册学生姓名进入学生详情。</p>
 
   <div class="chips">
     <a class="chip {% if not s_group %}active{% endif %}" href="{{ url_for('manage_class', s_group='', s_status=s_status, s_page=1) }}">全部<span class="num">{{ group_counts.total }}</span></a>
@@ -186,6 +187,7 @@
   {% if not can("account.view") %}
   <div class="empty">当前账号没有查看教师账号的权限</div>
   {% else %}
+  <p class="muted card-note">点击用户名进入教师详情，可编辑科目、重置密码与调整角色。</p>
   <div class="chips">
     <a class="chip {% if t_filter == 'all' %}active{% endif %}" href="{{ url_for('manage_class', t_filter='all', t_page=1) }}">全部<span class="num">{{ teacher_counts.all }}</span></a>
     <a class="chip {% if t_filter == 'active' %}active{% endif %}" href="{{ url_for('manage_class', t_filter='active', t_page=1) }}">启用<span class="num">{{ teacher_counts.active }}</span></a>
