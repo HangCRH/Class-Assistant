@@ -44,30 +44,46 @@
     </div>
   </div>
   {% if levels %}
-  <ul class="list">
+  <div class="level-list">
     {% for level in levels %}
-    <li>
-      <form method="post" action="{{ url_for('grades_level_edit', level_id=level.id) }}" class="inline-form-row level-edit-form">
+    <div class="level-row">
+      <form method="post" action="{{ url_for('grades_level_edit', level_id=level.id) }}" class="level-edit-form">
         {{ csrf_field() }}
-        <input name="name" type="text" maxlength="50" required value="{{ level.name }}" aria-label="等级名称" placeholder="等级名称">
-        <input name="min_score" type="number" step="0.1" required value="{{ "%g"|format(level.min_score) }}" aria-label="最低分" placeholder="最低分">
-        <button type="submit" class="btn btn-small btn-primary">保存</button>
+        <div class="form-row">
+          <label for="level-name-{{ level.id }}">等级名称</label>
+          <input id="level-name-{{ level.id }}" name="name" type="text" maxlength="50" required value="{{ level.name }}" placeholder="等级名称">
+        </div>
+        <div class="form-row">
+          <label for="level-min-{{ level.id }}">最低分</label>
+          <input id="level-min-{{ level.id }}" name="min_score" type="number" step="0.1" required value="{{ "%g"|format(level.min_score) }}" placeholder="如 90">
+        </div>
+        <div class="level-actions">
+          <button type="submit" class="btn btn-small btn-primary">保存</button>
+        </div>
       </form>
       <form method="post" action="{{ url_for('grades_level_delete', level_id=level.id) }}" data-confirm="确定删除等级「{{ level.name }}」吗？至少需要保留一个等级。" class="inline-action">
         {{ csrf_field() }}
         <button type="submit" class="btn btn-small btn-danger">删除</button>
       </form>
-    </li>
+    </div>
     {% endfor %}
-  </ul>
+  </div>
   {% else %}
   <div class="empty">还没有等级配置</div>
   {% endif %}
-  <form method="post" action="{{ url_for('grades_level_add') }}" class="inline-form-row level-edit-form">
+  <form method="post" action="{{ url_for('grades_level_add') }}" class="level-add-form">
     {{ csrf_field() }}
-    <input name="name" type="text" maxlength="50" required placeholder="新等级名称，如 良好" aria-label="新等级名称">
-    <input name="min_score" type="number" step="0.1" required placeholder="最低分" aria-label="新等级最低分">
-    <button type="submit" class="btn btn-primary">添加等级</button>
+    <div class="form-row">
+      <label for="newLevelName">新等级名称</label>
+      <input id="newLevelName" name="name" type="text" maxlength="50" required placeholder="如 良好">
+    </div>
+    <div class="form-row">
+      <label for="newLevelMin">最低分</label>
+      <input id="newLevelMin" name="min_score" type="number" step="0.1" required placeholder="如 80">
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">添加等级</button>
+    </div>
   </form>
 </section>
 
@@ -100,20 +116,7 @@
           <td>{{ "%g"|format(exam.bonus_max) }}</td>
           <td class="actions-cell">
             {% if subject_ok %}
-            <details class="inline-details row-details">
-              <summary class="link"><span class="when-closed">编辑</span><span class="when-open">取消编辑</span></summary>
-              <form method="post" action="{{ url_for('grades_exam_edit', exam_id=exam.id) }}" class="inline-form-row">
-                {{ csrf_field() }}
-                <input name="name" type="text" maxlength="50" required value="{{ exam.name }}" aria-label="成绩项名称">
-                <input name="subject" type="text" maxlength="50" required value="{{ exam.subject }}" aria-label="科目" {% if not subject_editable %}readonly{% endif %}>
-                <input name="weight" type="number" step="0.01" min="0.01" required value="{{ "%g"|format(exam.weight) }}" aria-label="权重">
-                <input name="min_score" type="number" step="0.1" min="0" required value="{{ "%g"|format(exam.min_score) }}" aria-label="最低分">
-                <input name="max_score" type="number" step="0.1" min="0.1" required value="{{ "%g"|format(exam.max_score) }}" aria-label="满分">
-                <input name="bonus_max" type="number" step="0.1" min="0" required value="{{ "%g"|format(exam.bonus_max) }}" aria-label="附加分上限">
-                <button type="button" class="btn btn-small" data-details-cancel>取消</button>
-                <button type="submit" class="btn btn-small btn-primary">保存</button>
-              </form>
-            </details>
+            <button type="button" class="link" data-row-edit-toggle data-row-edit-target="exam-edit-{{ exam.id }}" data-label-open="编辑" data-label-close="取消编辑" aria-expanded="false" aria-controls="exam-edit-{{ exam.id }}">编辑</button>
             <form method="post" action="{{ url_for('grades_exam_delete', exam_id=exam.id) }}" data-confirm="确定删除成绩项「{{ exam.name }}」吗？该成绩项下所有成绩将一并删除，且无法恢复。" class="inline-action">
               {{ csrf_field() }}
               <button type="submit" class="btn btn-small btn-danger">删除</button>
@@ -123,6 +126,43 @@
             {% endif %}
           </td>
         </tr>
+        {% if subject_ok %}
+        <tr class="row-edit-row" id="exam-edit-{{ exam.id }}" hidden>
+          <td colspan="6">
+            <form method="post" action="{{ url_for('grades_exam_edit', exam_id=exam.id) }}" class="row-edit-form">
+              {{ csrf_field() }}
+              <div class="form-row">
+                <label for="exam-name-{{ exam.id }}">成绩项名称</label>
+                <input id="exam-name-{{ exam.id }}" name="name" type="text" maxlength="50" required value="{{ exam.name }}" placeholder="如 平时成绩">
+              </div>
+              <div class="form-row">
+                <label for="exam-subject-{{ exam.id }}">科目</label>
+                <input id="exam-subject-{{ exam.id }}" name="subject" type="text" maxlength="50" required value="{{ exam.subject }}" placeholder="如 信息技术" {% if not subject_editable %}readonly{% endif %}>
+              </div>
+              <div class="form-row">
+                <label for="exam-weight-{{ exam.id }}">权重</label>
+                <input id="exam-weight-{{ exam.id }}" name="weight" type="number" step="0.01" min="0.01" required value="{{ "%g"|format(exam.weight) }}" placeholder="如 0.3">
+              </div>
+              <div class="form-row">
+                <label for="exam-min-{{ exam.id }}">最低分</label>
+                <input id="exam-min-{{ exam.id }}" name="min_score" type="number" step="0.1" min="0" required value="{{ "%g"|format(exam.min_score) }}" placeholder="如 0">
+              </div>
+              <div class="form-row">
+                <label for="exam-max-{{ exam.id }}">满分</label>
+                <input id="exam-max-{{ exam.id }}" name="max_score" type="number" step="0.1" min="0.1" required value="{{ "%g"|format(exam.max_score) }}" placeholder="如 100">
+              </div>
+              <div class="form-row">
+                <label for="exam-bonus-{{ exam.id }}">附加分上限</label>
+                <input id="exam-bonus-{{ exam.id }}" name="bonus_max" type="number" step="0.1" min="0" required value="{{ "%g"|format(exam.bonus_max) }}" placeholder="如 0 或 5">
+              </div>
+              <div class="row-edit-actions">
+                <button type="button" class="btn btn-small" data-row-edit-cancel>取消</button>
+                <button type="submit" class="btn btn-small btn-primary">保存</button>
+              </div>
+            </form>
+          </td>
+        </tr>
+        {% endif %}
         {% endfor %}
       </tbody>
     </table>

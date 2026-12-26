@@ -93,20 +93,7 @@
           <td>{% if student.active %}<span class="tag success">在册</span>{% else %}<span class="tag muted">已移出</span>{% endif %}</td>
           <td class="actions-cell">
             {% if can("student.edit") %}
-            <details class="inline-details row-details">
-              <summary class="link"><span class="when-closed">编辑</span><span class="when-open">取消编辑</span></summary>
-              <form method="post" action="{{ url_for('manage_student_edit', student_id=student.id) }}" class="inline-form-row">
-                {{ csrf_field() }}
-                <input type="hidden" name="s_group" value="{{ s_group }}">
-                <input type="hidden" name="s_status" value="{{ s_status }}">
-                <input type="hidden" name="s_page" value="{{ s_meta.page }}">
-                <input name="name" type="text" maxlength="50" required value="{{ student.name }}" aria-label="姓名">
-                <input name="group_name" type="text" maxlength="30" value="{{ student.group_name }}" placeholder="分组" aria-label="分组">
-                <input name="weight_mult" type="number" step="0.1" min="0.1" max="10" value="{{ student.weight_mult }}" aria-label="必点系数">
-                <button type="button" class="btn btn-small" data-details-cancel>取消</button>
-                <button type="submit" class="btn btn-small btn-primary">保存</button>
-              </form>
-            </details>
+            <button type="button" class="link" data-row-edit-toggle data-row-edit-target="student-edit-{{ student.id }}" data-label-open="编辑" data-label-close="取消编辑" aria-expanded="false" aria-controls="student-edit-{{ student.id }}">编辑</button>
             {% endif %}
             {% if can("student.delete") and student.active %}
             <form method="post" action="{{ url_for('manage_student_delete', student_id=student.id) }}" data-confirm="确定移出该学生吗？移出后不再出现在名单中，历史记录仍保留。" class="inline-action">
@@ -120,6 +107,34 @@
             {% if not can("student.edit") and not can("student.delete") %}<span class="muted">—</span>{% endif %}
           </td>
         </tr>
+        {% if can("student.edit") %}
+        <tr class="row-edit-row" id="student-edit-{{ student.id }}" hidden>
+          <td colspan="6">
+            <form method="post" action="{{ url_for('manage_student_edit', student_id=student.id) }}" class="row-edit-form">
+              {{ csrf_field() }}
+              <input type="hidden" name="s_group" value="{{ s_group }}">
+              <input type="hidden" name="s_status" value="{{ s_status }}">
+              <input type="hidden" name="s_page" value="{{ s_meta.page }}">
+              <div class="form-row">
+                <label for="student-name-{{ student.id }}">姓名</label>
+                <input id="student-name-{{ student.id }}" name="name" type="text" maxlength="50" required value="{{ student.name }}" placeholder="如 张三">
+              </div>
+              <div class="form-row">
+                <label for="student-group-{{ student.id }}">分组</label>
+                <input id="student-group-{{ student.id }}" name="group_name" type="text" maxlength="30" value="{{ student.group_name }}" placeholder="如 第一组">
+              </div>
+              <div class="form-row">
+                <label for="student-weight-{{ student.id }}">必点系数</label>
+                <input id="student-weight-{{ student.id }}" name="weight_mult" type="number" step="0.1" min="0.1" max="10" value="{{ student.weight_mult }}" placeholder="如 1.0">
+              </div>
+              <div class="row-edit-actions">
+                <button type="button" class="btn btn-small" data-row-edit-cancel>取消</button>
+                <button type="submit" class="btn btn-small btn-primary">保存</button>
+              </div>
+            </form>
+          </td>
+        </tr>
+        {% endif %}
         {% endfor %}
       </tbody>
     </table>

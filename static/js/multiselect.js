@@ -125,7 +125,7 @@
 
   function buildTabs() {
     var map = {};
-    var tabs = [];
+    var groups = [];
     state.items.forEach(function (item) {
       var key = String(item.tabKey || "");
       if (!map[key]) {
@@ -134,11 +134,13 @@
           label: item.tabLabel || key || "未分组",
           items: [],
         };
-        tabs.push(map[key]);
+        groups.push(map[key]);
       }
       map[key].items.push(item);
     });
-    state.tabs = tabs;
+    state.tabs = [
+      { key: "__all__", label: "全部", items: state.items.slice(), isAll: true },
+    ].concat(groups);
   }
 
   function activeTab() {
@@ -261,6 +263,7 @@
     var pages = Math.max(1, Math.ceil(items.length / state.pageSize));
     if (state.page > pages) state.page = pages;
     if (pages <= 1) return;
+    var pager = makeEl("div", "pager");
     var prev = makeEl("button", "page-btn", "上一页");
     prev.type = "button";
     prev.disabled = state.page <= 1;
@@ -271,12 +274,12 @@
         renderPager();
       }
     });
-    els.pager.appendChild(prev);
+    pager.appendChild(prev);
     var nums = visiblePages(state.page, pages);
     var last = 0;
     nums.forEach(function (num) {
       if (last && num > last + 1) {
-        els.pager.appendChild(makeEl("span", "page-gap", "..."));
+        pager.appendChild(makeEl("span", "page-gap", "..."));
       }
       var btn = makeEl(
         "button",
@@ -291,7 +294,7 @@
         renderList();
         renderPager();
       });
-      els.pager.appendChild(btn);
+      pager.appendChild(btn);
       last = num;
     });
     var next = makeEl("button", "page-btn", "下一页");
@@ -304,7 +307,8 @@
         renderPager();
       }
     });
-    els.pager.appendChild(next);
+    pager.appendChild(next);
+    els.pager.appendChild(pager);
   }
 
   function visiblePages(current, totalPages) {
@@ -346,8 +350,19 @@
     updateSummary();
   }
 
+  function syncTabAllLabel() {
+    var tab = activeTab();
+    if (tab && tab.isAll) {
+      els.tabAllText.textContent = "选中全部";
+    } else {
+      els.tabAllText.textContent =
+        state.options.tabSelectLabel || "选中当前分组全部";
+    }
+  }
+
   function renderAll() {
     renderTabs();
+    syncTabAllLabel();
     renderBody();
   }
 
@@ -388,8 +403,6 @@
     state.activeTab = state.tabs.length ? state.tabs[0].key : "";
     els.title.textContent = state.options.title || "选择";
     els.search.hidden = state.options.searchable === false;
-    els.tabAllText.textContent =
-      state.options.tabSelectLabel || "选中当前分组全部";
     els.tabAllLabel.hidden = state.options.showTabAll === false;
     renderAll();
     if (typeof dialog.showModal === "function") dialog.showModal();

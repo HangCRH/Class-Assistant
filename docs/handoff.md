@@ -43,7 +43,7 @@
 | `services/permissions.py` | 启动时清理不在权限目录中的旧权限键及其 `role_permissions` / `permission_implications` 引用 |
 | `templates/` | Jinja2 模板；新增 `homework_edit.html`、多选筛选片段、成绩项设置 / 等级配置模板；管理中心外壳与子模板、学生详情、账号详情、错误页、个性化页；`site_title` 默认标题与 `class_info` 由 `services/auth.py` 的 context processor 注入 |
 | `static/css/app.css` | 全部样式，迁移 `demo/index.html` 的 CSS 变量与组件规则；新增选择对话框、筛选栏、成绩录入单元格（`.score-cell`）样式 |
-| `static/js/` | 原生 JS：`pager.js`、`students.js`、`accounts.js`、`account-form.js`（账号类型 / 关联学生 / 角色联动）、`rollcall.js`、`roles.js`、`multiselect.js`（多选选择对话框：标签页徽标、全选当前页 / 清空、跨页选择、个性化分页）、`filters.js`（查询参数与多选筛选栏联动）、`grades.js`（成绩单元格缺考联动、成绩项行内编辑与配置），以及管理中心局部刷新脚本；`base.html` 统一引入 |
+| `static/js/` | 原生 JS：`pager.js`、`students.js`、`accounts.js`、`account-form.js`（账号类型 / 关联学生 / 角色联动）、`rollcall.js`、`roles.js`、`multiselect.js`（多选选择对话框：「全部」标签页 + 各科目 / 分组标签页、搜索、标签页徽标、全选当前页 / 清空、跨页选择、个性化分页）、`filters.js`（查询参数与多选筛选栏联动）、`grades.js`（成绩单元格缺考联动、成绩项行内编辑与配置）、`row-edit.js`（表格行下方整行展开编辑：切换 / 取消 / Esc 收起并重置、互斥展开）、`scroll-memory.js`（同路径筛选 / 分页与切换作业后恢复滚动位置），以及管理中心局部刷新脚本；`base.html` 统一引入 |
 
 模板、脚本的具体对应关系见 [frontend-pages.md](./frontend-pages.md) 第 4 节。
 
@@ -81,6 +81,7 @@
 - 分组 chip 改变筛选时重置 `page = 1`；翻页保留当前筛选。
 - 服务端分页的 POST 表单必须带隐藏字段：`page` 和当前筛选值，保存后重定向回同筛选同一页。
 - JS 分页用递增请求序号丢弃过期响应；搜索输入 300ms 防抖。
+- 筛选、分页与作业明细切换作业后保持当前滚动位置：`scroll-memory.js` 在导航前用 `sessionStorage` 记录滚动位置，加载后仅在目标为同一路径（或切换作业 `force`）时恢复并夹紧到最大可滚动距离；跨页面跳转不恢复（仍回到顶部）；当前页 / 相同 URL 的点击直接忽略不重载。管理中心内容区的筛选 chips 与分页链接由 `manage.js` 走 `X-Partial` 局部刷新并保持滚动位置。
 
 ## 6. 管理中心局部刷新（方案 B）
 
@@ -98,7 +99,9 @@
 - 无权限 tab 的局部响应返回内联 403 片段（附带简要说明），外壳和 tab 栏不动。
 - 连续点击用请求序号丢弃过期响应；`pushState` 只在点击时调用，避免和 `popstate` 互相触发。
 - 登录失效 / 401 时不要将登录页 HTML 塞进内容区；跳转 `/login`（可实现为局部请求返回 401 由前端整页跳转）。
-- 表单 POST 仍然整页重定向（POST→Redirect→GET），局部刷新只优化 tab 切换。
+- 内容区里的筛选 chips（`#manage-content .chips a.chip[href]`）与分页链接（`#manage-content .pager a[href]`）也由 `manage.js` 拦截并走 `X-Partial` 局部加载，替换 `#manage-content` 后恢复滚动位置；当前已选筛选（URL 相同）直接忽略不重新请求。
+- 学生管理 / 角色权限 / 成绩项设置的表格编辑改为「行下方整行展开」：操作列按钮带 `data-row-edit-toggle` 与 `data-row-edit-target` 指向隐藏的 `<tr class="row-edit-row" id="...">`（`td colspan` 包含带 `.form-row` 标签 + placeholder 的表单）；`row-edit.js` 负责互斥展开、按钮文案切换、取消 / Esc 收起并 `form.reset()`。手机上 `.row-edit-form` 使用 `position: sticky; left: 0; width: min(100%, calc(100vw - 76px))`，在横向滚动表格中保持可见。
+- 表单 POST 仍然整页重定向（POST→Redirect→GET），局部刷新只优化 tab 切换与内容区筛选 / 分页。
 - 请求失败在内容区显示「加载失败」和重试按钮，不整页跳转。
 
 ## 7. 已确认的业务规则
@@ -155,5 +158,5 @@
 - 额外拆分出的实现文件：`services/accounts.py`（账号与可见范围/防提权操作、学生账号关联校验）、`services/settings.py`（settings 键值与系统信息）、`services/common.py`（时间与 JSON 辅助）；页面片段模板位于 `templates/manage/_*.html`，由 `manage.js` 局部替换。
 - 学生账号已开放登录：必须关联在册学生且只能分配 `user` 角色；首页走学生个人视图，`/students/<本人 id>` 自动显示本人点名 / 作业 / 成绩区块；后端默认站点标题常量为 `ClassMate 班级助手`，浏览器标签页标题与每页条数由前端 `localStorage`（`classmate-site-title` / `classmate-page-size`）通过 `static/js/personalize-init.js` 应用；班级信息四项通过 context processor 注入 `class_info`，用于首页副标题/备注、标题和作业预警 CSV 导出。
 - 作业与成绩项增加 `subject` 字段；`db.apply_schema()` 通过 `_ensure_column()` 自动为旧数据库补列。新增 / 编辑作业与成绩项默认固定为当前账号 `accounts.subject`，分别由 `homework.subject.other` / `grades.subject.other` 允许操作其他科目；该限制覆盖所有写操作（含修改科目、删除、录入提交状态 / 成绩），账号未设置科目且无对应权限时不能写入。成绩项同科目下重名校验，并改为按科目分别提示权重合计。
-- 成绩页筛选已改为多选成绩项 / 学生（`exams`、`students` 查询参数），不再使用 `subject` / `group` / `exam` 单选筛选；作业与成绩页面共用 `multiselect.js` + `filters.js`，对话框分页读取个性化每页条数，取消丢弃修改、跨页保留选择。
+- 成绩页筛选已改为多选成绩项 / 学生（`exams`、`students` 查询参数），不再使用 `subject` / `group` / `exam` 单选筛选；作业与成绩页面共用 `multiselect.js` + `filters.js`，对话框分页读取个性化每页条数，取消丢弃修改、跨页保留选择；选择对话框标签页最前为「全部」（列出全部项目并可搜索），筛选栏本身仍不提供「全部」按钮。
 - 清理已移除的旧权限键（`homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit`）在权限初始化流程中执行，同时删除其在 `role_permissions` 与 `permission_implications` 中的记录；之后仍按既有规则只补齐缺失项、不重写有效配置。

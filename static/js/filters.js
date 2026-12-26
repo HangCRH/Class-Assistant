@@ -27,6 +27,12 @@
     });
   }
 
+  function rememberScroll(force) {
+    if (window.ClassMateScrollMemory) {
+      window.ClassMateScrollMemory.remember(force);
+    }
+  }
+
   function navigate(updates, options) {
     var url = new URL(window.location.href);
     Object.keys(updates).forEach(function (key) {
@@ -35,6 +41,12 @@
       else url.searchParams.set(key, String(value));
     });
     if (!options || options.resetPage !== false) url.searchParams.delete("page");
+    var targetSearch = url.searchParams.toString();
+    var currentSearch = new URLSearchParams(window.location.search).toString();
+    if (url.pathname === window.location.pathname && targetSearch === currentSearch) {
+      return;
+    }
+    rememberScroll(false);
     window.location.href = url.pathname + (url.search || "");
   }
 
@@ -109,7 +121,6 @@
         items: examList,
         selected: selected,
         pageSize: pageSize(),
-        searchable: false,
         tabSelectLabel: "选中本科目全部",
         onApply: function (ids) {
           updateListParam(
@@ -174,7 +185,6 @@
         items: exams,
         selected: selected,
         pageSize: pageSize(),
-        searchable: false,
         tabSelectLabel: "选中本科目全部",
         onApply: function (ids) {
           updateListParam(
@@ -264,7 +274,6 @@
         items: assignments,
         selected: selected,
         pageSize: pageSize(),
-        searchable: false,
         tabSelectLabel: "选中本科目全部",
         onApply: function (ids) {
           updateListParam(
@@ -329,6 +338,7 @@
       switcher.addEventListener("change", function () {
         var url = new URL(window.location.href);
         var search = url.searchParams.toString();
+        rememberScroll(true);
         window.location.href =
           "/homework/" + encodeURIComponent(switcher.value) + (search ? "?" + search : "");
       });

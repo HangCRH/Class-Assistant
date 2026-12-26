@@ -137,7 +137,9 @@
 
   document.addEventListener("click", function (e) {
     var link = e.target && e.target.closest
-      ? e.target.closest(".manage-tabs .tab[data-manage-tab]")
+      ? e.target.closest(
+          ".manage-tabs .tab[data-manage-tab], #manage-content .chips a.chip[href], #manage-content .pager a[href]"
+        )
       : null;
     if (!link) return;
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;

@@ -573,6 +573,14 @@ a.stat-card:hover { border-color: var(--accent); }
 
 .link:hover { text-decoration: underline; }
 
+button.link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+}
+
 .link-plain {
   color: inherit;
   text-decoration: none;
@@ -593,6 +601,8 @@ a.stat-card:hover { border-color: var(--accent); }
   justify-content: center;
   gap: 6px;
   text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background .15s ease, border-color .15s ease, color .15s ease;
 }
@@ -1226,6 +1236,37 @@ summary::-webkit-details-marker { display: none; }
 
 .inline-form-row .btn { height: 30px; }
 
+/* ---------- 表格行整行展开编辑 ---------- */
+
+.row-edit-row > td {
+  padding: 0;
+  background: var(--surface-2);
+}
+
+.row-edit-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+  padding: 12px 10px;
+}
+
+.row-edit-form .form-row { gap: 4px; }
+.row-edit-form .form-row label { font-size: 11.5px; }
+.row-edit-form input,
+.row-edit-form select { height: 32px; font-size: 12.5px; }
+
+.row-edit-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.row-edit-form .btn { height: 30px; }
+
 .card-details { position: relative; }
 
 .card-details > form {
@@ -1740,8 +1781,45 @@ html[data-theme="dark"] .card-details > form {
 .section-gap { margin-top: 18px; }
 .checkbox-row { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: auto; height: auto; }
-.level-edit-form { margin: 8px 0; }
-.level-edit-form input[name="name"] { min-width: 140px; }
+
+/* ---------- 等级配置 ---------- */
+
+.level-list { display: flex; flex-direction: column; }
+
+.level-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: end;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.level-row:last-child { border-bottom: none; }
+.level-edit-form { display: contents; }
+.level-row .form-row { gap: 4px; }
+.level-row .form-row label { font-size: 11.5px; }
+.level-row input { height: 32px; font-size: 12.5px; }
+.level-row .level-actions { display: flex; align-items: center; gap: 6px; }
+.level-row .level-actions .btn { height: 32px; }
+.level-row .inline-action { margin: 0; align-items: center; }
+.level-row .inline-action .btn { height: 32px; }
+
+.level-add-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.level-add-form .form-row { gap: 4px; }
+.level-add-form .form-row label { font-size: 11.5px; }
+.level-add-form input { height: 32px; font-size: 12.5px; }
+.level-add-form .form-actions { justify-content: flex-start; }
+.level-add-form .btn { height: 32px; }
 
 /* ---------- 响应式 ---------- */
 
@@ -1786,16 +1864,38 @@ html[data-theme="dark"] .card-details > form {
   .form-grid-exam,
   .inline-form-grid { grid-template-columns: 1fr; }
   .form-grid-inline .form-actions { justify-content: flex-start; }
-  .card-details > form { right: auto; left: 0; }
+  .card-head { position: relative; }
+  .card-details { position: static; }
+  .card-details > form {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
   .inline-form-row input { max-width: 100%; flex: 1 1 100px; }
+  .row-edit-form {
+    position: sticky;
+    left: 0;
+    width: min(100%, calc(100vw - 76px));
+  }
+  .level-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .level-row .level-actions { grid-column: 1 / 2; justify-content: flex-start; }
+  .level-row .inline-action { grid-column: 2 / 3; justify-self: start; }
+  .level-add-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .level-add-form .form-actions { grid-column: 1 / -1; }
 }
 
 @media (max-width: 520px) {
   .stats,
   .stats-5,
   .stats-3,
-  .stats-2,
-  .stats-auto { grid-template-columns: 1fr; }
+  .stats-2 { grid-template-columns: 1fr; }
+  .stats-auto { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .stats-auto .stat-card { padding: 14px; }
+  .stats-auto .stat-head { margin-bottom: 8px; }
+  .stats-auto .stat-value { font-size: 24px; }
   .selector-foot { align-items: stretch; flex-direction: column; }
   .selector-foot-actions { justify-content: flex-end; }
   .selector-count { margin-left: 0; width: 100%; }
