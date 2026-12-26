@@ -30,6 +30,11 @@
       <h2>作业一览</h2>
       <p><span>按当前筛选作业与学生统计，按截止日期倒序排列</span></p>
     </div>
+    <div class="card-actions">
+      {% if matrix_export_url %}
+      <a class="btn" href="{{ matrix_export_url }}">导出提交汇总</a>
+      {% endif %}
+    </div>
   </div>
   {% if assignments %}
   <div class="table-wrap">
@@ -64,8 +69,8 @@
       <h2>连续未交预警</h2>
       <p><span>按当前筛选作业与学生统计，连续 2 次及以上未交；无需提交不计入</span></p>
     </div>
-    {% if can("homework.export") %}
-    <a class="btn" href="{{ url_for('homework_export', assignments=filter_data.selected_assignment_ids|join(','), students=filter_data.selected_student_ids|join(',')) }}">导出 CSV</a>
+    {% if warning_export_url %}
+    <a class="btn" href="{{ warning_export_url }}">导出预警</a>
     {% endif %}
   </div>
   {% if warnings %}

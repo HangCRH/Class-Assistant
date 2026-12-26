@@ -1,8 +1,9 @@
 from flask import abort, flash, g, redirect, render_template, request, url_for
 
 import db
+from services import csv_io, paging, permissions
 from services import gradebook as stats_service
-from services import paging, permissions
+from services.common import url_with_params
 from services.permissions import has_perm as can
 from services.permissions import require_perm
 
@@ -103,6 +104,49 @@ def _format_value(value):
 def register_grade_routes(app, build_pager):
     # ---------- 成绩统计 ----------
 
+    def _visible_exams(conn):
+        own_subject = (g.account["subject"] or "").strip()
+        allow_other = can("grades.subject.other")
+        exam_manager = can("grades.exam.manage")
+        all_exams = stats_service.list_big_exams(conn)
+        visible_exams = []
+        for exam in all_exams:
+            if not allow_other and not exam_manager:
+                if exam["status"] == "draft":
+                    continue
+                if own_subject and own_subject not in exam["subject_names"]:
+                    continue
+            visible_exams.append(exam)
+        return visible_exams
+
+    def _grade_export_params(
+        view,
+        include_bonus,
+        selected_student_ids,
+        subject_id=None,
+        task_ids=None,
+        exam_ids=None,
+    ):
+        params = {
+            "view": view,
+            "students": ",".join(str(item) for item in selected_student_ids),
+            "bonus": "1" if include_bonus else "0",
+        }
+        if view == "subject":
+            if subject_id is not None:
+                params["subject"] = subject_id
+            params["tasks"] = ",".join(str(item) for item in (task_ids or []))
+        elif view == "exam":
+            params["exams"] = ",".join(str(item) for item in (exam_ids or []))
+        return params
+
+    def _grade_no_export_redirect():
+        params = {}
+        for key in ("view", "subject", "tasks", "exams", "students", "bonus"):
+            if key in request.args:
+                params[key] = request.args.get(key, "")
+        return redirect(url_with_params("grades_list", params))
+
     @app.route("/grades")
     @require_perm("grades.view")
     def grades_list():
@@ -147,6 +191,7 @@ def register_grade_routes(app, build_pager):
                         "meta": paging.page_meta(0, 1, page_size),
                         "pager": build_pager(paging.page_meta(0, 1, page_size)),
                         "selected_task_ids": [],
+                        "export_url": "",
                     }
                 )
                 return render_template("grades.html", **context)
@@ -186,6 +231,18 @@ def register_grade_routes(app, build_pager):
                 for task in all_tasks
             ]
             filter_data["selected_task_ids"] = selected_task_ids
+            export_url = ""
+            if subject_view["tasks"] and records:
+                export_url = url_with_params(
+                    "grades_export",
+                    _grade_export_params(
+                        "subject",
+                        include_bonus,
+                        selected_student_ids,
+                        subject_id=current_subject["id"],
+                        task_ids=selected_task_ids,
+                    ),
+                )
             context.update(
                 {
                     "subject_view": subject_view,
@@ -193,23 +250,13 @@ def register_grade_routes(app, build_pager):
                     "meta": meta,
                     "pager": build_pager(meta),
                     "selected_task_ids": selected_task_ids,
+                    "export_url": export_url,
                 }
             )
             return render_template("grades.html", **context)
 
         if view == "exam":
-            own_subject = (g.account["subject"] or "").strip()
-            allow_other = can("grades.subject.other")
-            exam_manager = can("grades.exam.manage")
-            all_exams = stats_service.list_big_exams(conn)
-            visible_exams = []
-            for exam in all_exams:
-                if not allow_other and not exam_manager:
-                    if exam["status"] == "draft":
-                        continue
-                    if own_subject and own_subject not in exam["subject_names"]:
-                        continue
-                visible_exams.append(exam)
+            visible_exams = _visible_exams(conn)
             visible_ids = [exam["id"] for exam in visible_exams]
             selected_exam_ids = _resolve_selected_ids(
                 conn, request.args.get("exams"), visible_ids
@@ -251,12 +298,24 @@ def register_grade_routes(app, build_pager):
                 for exam in visible_exams
             ]
             filter_data["selected_exam_ids"] = selected_exam_ids
+            export_url = ""
+            if any(exam_view["records"] for exam_view in exam_views):
+                export_url = url_with_params(
+                    "grades_export",
+                    _grade_export_params(
+                        "exam",
+                        include_bonus,
+                        selected_student_ids,
+                        exam_ids=selected_exam_ids,
+                    ),
+                )
             context.update(
                 {
                     "exam_views": exam_views,
                     "meta": meta,
                     "pager": build_pager(meta),
                     "selected_exam_ids": selected_exam_ids,
+                    "export_url": export_url,
                 }
             )
             return render_template("grades.html", **context)
@@ -268,15 +327,399 @@ def register_grade_routes(app, build_pager):
         )
         records = all_view["records"]
         meta = paging.page_meta(len(records), page, page_size)
+        export_url = ""
+        if all_view["subjects"] and records:
+            export_url = url_with_params(
+                "grades_export",
+                _grade_export_params(
+                    "all", include_bonus, selected_student_ids
+                ),
+            )
         context.update(
             {
                 "all_view": all_view,
                 "records": records[meta["offset"]:meta["offset"] + page_size],
                 "meta": meta,
                 "pager": build_pager(meta),
+                "export_url": export_url,
             }
         )
         return render_template("grades.html", **context)
+
+    @app.route("/grades/export.csv")
+    @require_perm("grades.view")
+    def grades_export():
+        conn = db.get_db()
+        view = (request.args.get("view") or "subject").strip()
+        if view not in ("subject", "exam", "all"):
+            view = "subject"
+        grade_settings = stats_service.get_grade_settings(conn)
+        raw_bonus = request.args.get("bonus")
+        if raw_bonus in ("0", "1"):
+            include_bonus = raw_bonus == "1"
+        else:
+            include_bonus = grade_settings["include_bonus"]
+        active_students = _active_students_brief(conn)
+        all_student_ids = [student["id"] for student in active_students]
+        selected_student_ids = _resolve_selected_ids(
+            conn, request.args.get("students"), all_student_ids
+        )
+        if not selected_student_ids:
+            flash("当前筛选下没有可导出的成绩数据", "error")
+            return _grade_no_export_redirect()
+
+        if view == "subject":
+            current_subject = _resolve_subject_context(
+                conn, request.args.get("subject")
+            )
+            if current_subject is None:
+                flash("当前筛选下没有可导出的成绩数据", "error")
+                return _grade_no_export_redirect()
+            all_tasks = [
+                task
+                for task in stats_service.list_grade_items(
+                    conn, subject_id=current_subject["id"]
+                )
+                if task["exam_id"] is None
+                or task["exam_status"] in ("published", "locked")
+            ]
+            all_task_ids = [task["id"] for task in all_tasks]
+            selected_task_ids = _resolve_selected_ids(
+                conn, request.args.get("tasks"), all_task_ids
+            )
+            if not selected_task_ids:
+                flash("当前筛选下没有可导出的成绩数据", "error")
+                return _grade_no_export_redirect()
+            subject_view = stats_service.compute_subject_grades(
+                conn,
+                current_subject["id"],
+                task_ids=selected_task_ids,
+                student_ids=selected_student_ids,
+                include_bonus=include_bonus,
+            )
+            records = subject_view["records"]
+            if not records or not subject_view["tasks"]:
+                flash("当前筛选下没有可导出的成绩数据", "error")
+                return _grade_no_export_redirect()
+            headers = ["排名", "学号", "姓名", "分组"]
+            for task in subject_view["tasks"]:
+                headers.append(
+                    "%s（%g%%）" % (task["name"], float(task["weight"]) * 100)
+                )
+            headers.extend(["总评", "等级"])
+            rows = []
+            for record in records:
+                row = [
+                    record["rank"] if record["rank"] is not None else "—",
+                    record["student_no"],
+                    record["name"],
+                    record["group_name"],
+                ]
+                for item in record["items"]:
+                    if item["status"] == "normal":
+                        value = item["score_text"]
+                        if include_bonus and item["bonus_text"] != "—":
+                            value += "+" + item["bonus_text"]
+                    elif item["status"] == "absent":
+                        value = "缺考"
+                    elif item["status"] == "not_applicable":
+                        value = "不适用"
+                    else:
+                        value = "未录入"
+                    row.append(value)
+                row.extend([record["total_text"], record["level"]])
+                rows.append(row)
+            filename = "%s-成绩统计.csv" % current_subject["name"]
+            return csv_io.csv_response(headers, rows, filename, "grades.csv")
+
+        if view == "exam":
+            visible_exams = _visible_exams(conn)
+            visible_ids = [exam["id"] for exam in visible_exams]
+            selected_exam_ids = _resolve_selected_ids(
+                conn, request.args.get("exams"), visible_ids
+            )
+            if not selected_exam_ids:
+                flash("当前筛选下没有可导出的成绩数据", "error")
+                return _grade_no_export_redirect()
+            headers = [
+                "大考",
+                "考试状态",
+                "排名",
+                "学号",
+                "姓名",
+                "科目",
+                "状态",
+                "得分",
+                "附加分",
+                "折算分",
+                "考试总分",
+                "等级",
+            ]
+            rows = []
+            for exam_id in selected_exam_ids:
+                exam_view = stats_service.compute_exam_grades(
+                    conn,
+                    exam_id,
+                    student_ids=selected_student_ids,
+                    include_bonus=include_bonus,
+                )
+                if exam_view is None:
+                    continue
+                exam = exam_view["exam"]
+                exam_status_label = {
+                    "draft": "草稿",
+                    "published": "已发布",
+                    "locked": "已锁定",
+                }.get(exam["status"], exam["status"])
+                for record in exam_view["records"]:
+                    for cell in record["items"]:
+                        is_normal = cell["status"] == "normal"
+                        rows.append(
+                            [
+                                exam["name"],
+                                exam_status_label,
+                                record["rank"] if record["rank"] is not None else "—",
+                                record["student_no"],
+                                record["name"],
+                                cell["subject_name"],
+                                cell["status_label"],
+                                cell["score_text"] if is_normal else "",
+                                cell["bonus_text"]
+                                if is_normal and cell["bonus_text"] != "—"
+                                else "",
+                                cell["normalized_text"],
+                                record["total_text"],
+                                record["level"],
+                            ]
+                        )
+            if not rows:
+                flash("当前筛选下没有可导出的成绩数据", "error")
+                return _grade_no_export_redirect()
+            return csv_io.csv_response(
+                headers, rows, "成绩统计-按考试.csv", "grades-exams.csv"
+            )
+
+        all_view = stats_service.compute_all_subject_summary(
+            conn,
+            student_ids=selected_student_ids,
+            include_bonus=include_bonus,
+        )
+        records = all_view["records"]
+        if not all_view["subjects"] or not records:
+            flash("当前筛选下没有可导出的成绩数据", "error")
+            return _grade_no_export_redirect()
+        headers = ["排名", "学号", "姓名", "分组"]
+        headers.extend(subject["subject_name"] for subject in all_view["subjects"])
+        headers.extend(["全科总评", "缺科数", "等级"])
+        rows = []
+        for record in records:
+            row = [
+                record["rank"] if record["rank"] is not None else "—",
+                record["student_no"],
+                record["name"],
+                record["group_name"],
+            ]
+            for item in record["items"]:
+                text = item["total_text"]
+                if item["level"] and item["level"] != "—":
+                    text = "%s（%s）" % (text, item["level"])
+                row.append(text)
+            row.extend([record["total_text"], record["missing_count"], record["level"]])
+            rows.append(row)
+        return csv_io.csv_response(
+            headers, rows, "成绩统计-全科汇总.csv", "grades-all.csv"
+        )
+
+    def _task_import_context(conn, task_id):
+        task = stats_service.get_grade_item(conn, task_id)
+        if task is None or task["parent_id"] is not None:
+            abort(404)
+        own_subject = (g.account["subject"] or "").strip()
+        if not _subject_write_allowed(
+            own_subject, can("grades.subject.other"), task["subject_name"]
+        ):
+            return task, permissions.forbidden_response("grades.subject.other")
+        if task["exam_id"] is not None and task["exam_status"] not in (
+            "published",
+            "locked",
+        ):
+            flash("该大考尚未发布或已不可用", "error")
+            return task, redirect(
+                url_for("grades_edit", subject=task["subject_id"])
+            )
+        if task["exam_id"] is not None and task["exam_status"] == "locked":
+            flash("该大考已锁定，成绩只读", "error")
+            return task, redirect(url_for("grades_task_edit", task_id=task_id))
+        return task, None
+
+    @app.route("/grades/edit/<int:task_id>/export.csv")
+    @require_perm("grades.view")
+    def grades_task_export(task_id):
+        conn = db.get_db()
+        task = stats_service.get_grade_item(conn, task_id)
+        if task is None or task["parent_id"] is not None:
+            abort(404)
+        if task["exam_id"] is not None and task["exam_status"] not in (
+            "published",
+            "locked",
+        ):
+            abort(404)
+        active_students = _active_students_brief(conn)
+        selected_ids = _resolve_selected_ids(
+            conn,
+            request.args.get("students"),
+            [student["id"] for student in active_students],
+        )
+        filter_params = {"students": request.args.get("students", "")} if "students" in request.args else {}
+        redirect_params = {"task_id": task_id, **filter_params}
+        if not selected_ids:
+            flash("当前筛选下没有可导出的成绩数据", "error")
+            own_subject = (g.account["subject"] or "").strip()
+            if can("grades.record") and _subject_write_allowed(
+                own_subject, can("grades.subject.other"), task["subject_name"]
+            ):
+                return redirect(
+                    url_with_params("grades_task_edit", redirect_params)
+                )
+            return redirect(
+                url_with_params(
+                    "grades_list",
+                    {"view": "subject", "subject": task["subject_id"]},
+                )
+            )
+        data = stats_service.get_task_export_data(conn, task_id, selected_ids)
+        if data is None or not data["rows"]:
+            flash("当前筛选下没有可导出的成绩数据", "error")
+            return redirect(url_with_params("grades_task_edit", redirect_params))
+        filename = "%s-成绩表.csv" % task["name"]
+        return csv_io.csv_response(
+            data["headers"], data["rows"], filename, "grades-task.csv"
+        )
+
+    @app.route("/grades/edit/<int:task_id>/import")
+    @require_perm("grades.record")
+    def grades_task_import(task_id):
+        conn = db.get_db()
+        task, forbidden = _task_import_context(conn, task_id)
+        if forbidden is not None:
+            return forbidden
+        filter_params = (
+            {"students": request.args.get("students", "")}
+            if "students" in request.args
+            else {}
+        )
+        redirect_params = {"task_id": task_id, **filter_params}
+        return render_template(
+            "grades_import.html",
+            task=task,
+            preview=None,
+            csv_text="",
+            filename="",
+            filter_params=filter_params,
+            back_url=url_with_params("grades_task_edit", redirect_params),
+            template_url=url_with_params(
+                "grades_task_export", redirect_params
+            ),
+            reimport_url=url_with_params(
+                "grades_task_import", redirect_params
+            ),
+        )
+
+    @app.route(
+        "/grades/edit/<int:task_id>/import/preview", methods=["POST"]
+    )
+    @require_perm("grades.record")
+    def grades_task_import_preview(task_id):
+        conn = db.get_db()
+        task, forbidden = _task_import_context(conn, task_id)
+        if forbidden is not None:
+            return forbidden
+        filter_params = (
+            {"students": request.form.get("students", "")}
+            if "students" in request.form
+            else {}
+        )
+        redirect_params = {"task_id": task_id, **filter_params}
+        text, filename, error = csv_io.read_csv_upload(
+            request.files.get("csv_file")
+        )
+        if error:
+            flash(error, "error")
+            return redirect(
+                url_with_params("grades_task_import", redirect_params)
+            )
+        preview, error = stats_service.prepare_grade_import(
+            conn, task_id, text
+        )
+        if error:
+            flash(error, "error")
+            return redirect(
+                url_with_params("grades_task_import", redirect_params)
+            )
+        return render_template(
+            "grades_import.html",
+            task=task,
+            preview=preview,
+            csv_text=text,
+            filename=filename,
+            filter_params=filter_params,
+            back_url=url_with_params(
+                "grades_task_edit", redirect_params
+            ),
+            template_url=url_with_params(
+                "grades_task_export", redirect_params
+            ),
+            reimport_url=url_with_params(
+                "grades_task_import", redirect_params
+            ),
+        )
+
+    @app.route(
+        "/grades/edit/<int:task_id>/import/confirm", methods=["POST"]
+    )
+    @require_perm("grades.record")
+    def grades_task_import_confirm(task_id):
+        conn = db.get_db()
+        _task, forbidden = _task_import_context(conn, task_id)
+        if forbidden is not None:
+            return forbidden
+        filter_params = (
+            {"students": request.form.get("students", "")}
+            if "students" in request.form
+            else {}
+        )
+        redirect_params = {"task_id": task_id, **filter_params}
+        csv_text = request.form.get("csv_text") or ""
+        if not csv_text.strip():
+            flash("导入内容已失效，请重新上传 CSV 文件", "error")
+            return redirect(
+                url_with_params("grades_task_import", redirect_params)
+            )
+        preview, error = stats_service.prepare_grade_import(
+            conn, task_id, csv_text
+        )
+        if error:
+            flash(error, "error")
+            return redirect(
+                url_with_params("grades_task_import", redirect_params)
+            )
+        existing_action = (request.form.get("existing_action") or "overwrite").strip()
+        error_action = (request.form.get("error_action") or "skip").strip()
+        ok, message = stats_service.import_grade_entries(
+            conn,
+            task_id,
+            preview["entries"],
+            existing_action=existing_action,
+            error_action=error_action,
+        )
+        flash(message, "success" if ok else "error")
+        if ok:
+            return redirect(
+                url_with_params("grades_task_edit", redirect_params)
+            )
+        return redirect(
+            url_with_params("grades_task_import", redirect_params)
+        )
 
     # ---------- 成绩录入 ----------
 
@@ -442,6 +885,23 @@ def register_grade_routes(app, build_pager):
             "students": active_students,
             "selected_student_ids": selected_student_ids,
         }
+        filter_params = (
+            {"students": request.args.get("students", "")}
+            if "students" in request.args
+            else {}
+        )
+        link_params = {"task_id": task_id, **filter_params}
+        can_edit = can("grades.record") and not locked
+        export_url = (
+            url_with_params("grades_task_export", link_params)
+            if meta["total"] > 0
+            else ""
+        )
+        import_url = (
+            url_with_params("grades_task_import", link_params)
+            if can_edit and meta["total"] > 0
+            else ""
+        )
         return render_template(
             "grades_task_edit.html",
             task=task,
@@ -452,7 +912,9 @@ def register_grade_routes(app, build_pager):
             filter_data=filter_data,
             selected_student_ids=selected_student_ids,
             locked=locked,
-            can_edit=can("grades.record") and not locked,
+            can_edit=can_edit,
+            export_url=export_url,
+            import_url=import_url,
         )
 
     # ---------- 大考管理 ----------

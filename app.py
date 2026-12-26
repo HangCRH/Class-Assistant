@@ -25,14 +25,14 @@ import db
 import grades_routes
 import seed
 from services import accounts as accounts_service
-from services import auth, csrf, paging, permissions, user_sessions
+from services import auth, csrf, csv_io, paging, permissions, user_sessions
 from services import gradebook as stats_service
 from services import homework as homework_service
 from services import roles as roles_service
 from services import rollcall as rollcall_service
 from services import settings as settings_service
 from services import students as students_service
-from services.common import json_error
+from services.common import json_error, url_with_params
 from services.permissions import has_perm as can
 from services.permissions import require_perm
 
@@ -150,6 +150,51 @@ def _subject_write_allowed(own_subject, allow_other, target_subject):
     if not own_subject:
         return False
     return (target_subject or "").strip() == own_subject
+
+
+def _parse_homework_list_statuses(args):
+    raw_statuses = args.get("statuses")
+    if raw_statuses is None:
+        filter_key = args.get("filter", "all")
+        if filter_key in homework_service.STATUS_FILTERS:
+            return [filter_key]
+        return list(homework_service.STATUS_FILTERS)
+    active_statuses = []
+    for part in raw_statuses.split(","):
+        key = part.strip()
+        if key in homework_service.STATUS_FILTERS and key not in active_statuses:
+            active_statuses.append(key)
+    return active_statuses
+
+
+def _parse_homework_detail_statuses(args):
+    raw_statuses = args.get("statuses")
+    if raw_statuses is None:
+        legacy_status = args.get("status", "")
+        if legacy_status in homework_service.STATUSES:
+            return [legacy_status]
+        return list(homework_service.STATUSES)
+    statuses = []
+    for part in raw_statuses.split(","):
+        key = part.strip()
+        if key in homework_service.STATUSES and key not in statuses:
+            statuses.append(key)
+    return statuses
+
+
+def _filter_query_params(args, keys):
+    return {key: args.get(key, "") for key in keys if key in args}
+
+
+def _class_export_filename(conn, base_name):
+    info = settings_service.get_all_settings(conn)
+    class_name = (
+        (info.get("class_name") or "")
+        .replace("\r", " ")
+        .replace("\n", " ")
+        .strip()
+    )
+    return f"{class_name}-{base_name}.csv" if class_name else f"{base_name}.csv"
 
 
 def _exam_subject_label(subject):
@@ -414,6 +459,14 @@ def register_routes(app):
             call_summary = rollcall_service.student_call_summary(conn, student["id"])
             detail_url = url_for("student_detail", student_id=student["id"])
             quick_links = [{"href": detail_url, "label": "我的信息"}]
+            if hw_summary["total"] > 0:
+                quick_links.append(
+                    {"href": url_for("my_homework_export"), "label": "导出我的作业"}
+                )
+            if grade_summary["has_exams"]:
+                quick_links.append(
+                    {"href": url_for("my_grades_export"), "label": "导出我的成绩"}
+                )
 
             todos = []
             if hw_summary["missing"] > 0:
@@ -641,9 +694,48 @@ def register_routes(app):
         return render_template(
             "student_detail.html",
             student=student,
+            own_student=own_student,
             rollcall_data=rollcall_data,
             homework_data=homework_data,
             grades_data=grades_data,
+        )
+
+    def _require_own_student(conn):
+        if g.account["type"] != "student" or not g.account["student_id"]:
+            return None
+        return students_service.get_student(conn, g.account["student_id"])
+
+    @app.route("/my/homework.csv")
+    def my_homework_export():
+        conn = db.get_db()
+        student = _require_own_student(conn)
+        if student is None:
+            return permissions.forbidden_response()
+        rows = homework_service.student_homework_export_rows(conn, student["id"])
+        if not rows:
+            flash("当前没有可导出的作业数据", "error")
+            return redirect(url_for("dashboard"))
+        headers = ["作业名称", "科目", "截止日期", "提交状态"]
+        data = [
+            [item["title"], item["subject"], item["due_date"], item["status_label"]]
+            for item in rows
+        ]
+        filename = _class_export_filename(conn, f"{student['name']}-我的作业")
+        return csv_io.csv_response(headers, data, filename, "my-homework.csv")
+
+    @app.route("/my/grades.csv")
+    def my_grades_export():
+        conn = db.get_db()
+        student = _require_own_student(conn)
+        if student is None:
+            return permissions.forbidden_response()
+        data = stats_service.student_grade_export_data(conn, student["id"])
+        if not data["has_data"]:
+            flash("当前没有可导出的成绩数据", "error")
+            return redirect(url_for("dashboard"))
+        filename = _class_export_filename(conn, f"{student['name']}-我的成绩")
+        return csv_io.csv_response(
+            data["headers"], data["rows"], filename, "my-grades.csv"
         )
 
     # ---------- 随机点名 ----------
@@ -667,19 +759,7 @@ def register_routes(app):
         student_ids = homework_service.resolve_student_ids(
             conn, request.args.get("students")
         )
-        raw_statuses = request.args.get("statuses")
-        if raw_statuses is None:
-            filter_key = request.args.get("filter", "all")
-            if filter_key in homework_service.STATUS_FILTERS:
-                active_statuses = [filter_key]
-            else:
-                active_statuses = list(homework_service.STATUS_FILTERS)
-        else:
-            active_statuses = []
-            for part in raw_statuses.split(","):
-                key = part.strip()
-                if key in homework_service.STATUS_FILTERS and key not in active_statuses:
-                    active_statuses.append(key)
+        active_statuses = _parse_homework_list_statuses(request.args)
         all_rows = homework_service.compute_assignment_rows(
             conn, assignment_ids=assignment_ids, student_ids=student_ids
         )
@@ -698,6 +778,27 @@ def register_routes(app):
             "selected_student_ids": student_ids,
         }
         pager = build_pager(meta)
+        export_params = {
+            "assignments": ",".join(str(item) for item in assignment_ids),
+            "students": ",".join(str(item) for item in student_ids),
+            "statuses": ",".join(active_statuses),
+        }
+        warning_export_url = (
+            url_with_params(
+                "homework_export",
+                {
+                    "assignments": export_params["assignments"],
+                    "students": export_params["students"],
+                },
+            )
+            if warnings
+            else ""
+        )
+        matrix_export_url = (
+            url_with_params("homework_export_matrix", export_params)
+            if rows and student_ids
+            else ""
+        )
         return render_template(
             "homework.html",
             assignments=assignments,
@@ -707,6 +808,8 @@ def register_routes(app):
             active_statuses=active_statuses,
             warnings=warnings,
             filter_data=filter_data,
+            warning_export_url=warning_export_url,
+            matrix_export_url=matrix_export_url,
         )
 
     @app.route("/homework/add", methods=["GET", "POST"])
@@ -832,7 +935,7 @@ def register_routes(app):
         return redirect(url_for("homework_list"))
 
     @app.route("/homework/export.csv")
-    @require_perm("homework.export")
+    @require_perm("homework.view")
     def homework_export():
         conn = db.get_db()
         assignment_ids = homework_service.resolve_assignment_ids(
@@ -883,6 +986,195 @@ def register_routes(app):
         )
         return response
 
+    def _homework_assignment_brief(conn, assignment_id):
+        row = conn.execute(
+            "SELECT id, title, due_date, description, subject FROM assignments WHERE id = ?",
+            (assignment_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def _homework_import_assignment(conn, assignment_id):
+        assignment = _homework_assignment_brief(conn, assignment_id)
+        if assignment is None:
+            abort(404)
+        own_subject = (g.account["subject"] or "").strip()
+        if not _subject_write_allowed(
+            own_subject, can("homework.subject.other"), assignment["subject"]
+        ):
+            return assignment, permissions.forbidden_response("homework.subject.other")
+        return assignment, None
+
+    @app.route("/homework/export-matrix.csv")
+    @require_perm("homework.view")
+    def homework_export_matrix():
+        conn = db.get_db()
+        assignment_ids = homework_service.resolve_assignment_ids(
+            conn, request.args.get("assignments")
+        )
+        student_ids = homework_service.resolve_student_ids(
+            conn, request.args.get("students")
+        )
+        active_statuses = _parse_homework_list_statuses(request.args)
+        data = homework_service.matrix_export_data(
+            conn,
+            assignment_ids=assignment_ids,
+            student_ids=student_ids,
+            statuses=active_statuses,
+        )
+        if not data["rows"]:
+            flash("当前筛选下没有可导出的作业数据", "error")
+            params = _filter_query_params(
+                request.args, ("assignments", "students", "statuses", "filter")
+            )
+            return redirect(url_with_params("homework_list", params))
+        filename = _class_export_filename(conn, "作业提交汇总")
+        return csv_io.csv_response(
+            data["headers"], data["rows"], filename, "homework-matrix.csv"
+        )
+
+    @app.route("/homework/<int:assignment_id>/export.csv")
+    @require_perm("homework.view")
+    def homework_export_single(assignment_id):
+        conn = db.get_db()
+        assignment = _homework_assignment_brief(conn, assignment_id)
+        if assignment is None:
+            abort(404)
+        student_ids = homework_service.resolve_student_ids(
+            conn, request.args.get("students")
+        )
+        statuses = _parse_homework_detail_statuses(request.args)
+        rows = homework_service.list_assignment_export_rows(
+            conn,
+            assignment_id,
+            student_ids=student_ids,
+            statuses=statuses,
+        )
+        params = _filter_query_params(
+            request.args, ("students", "statuses", "status")
+        )
+        if not rows:
+            flash("当前筛选下没有可导出的提交数据", "error")
+            return redirect(
+                url_with_params(
+                    "homework_detail",
+                    {"assignment_id": assignment_id, **params},
+                )
+            )
+        headers = ["学号", "姓名", "分组", "提交状态"]
+        data = [
+            [row["student_no"], row["name"], row["group_name"], row["status_label"]]
+            for row in rows
+        ]
+        filename = _class_export_filename(conn, f"{assignment['title']}-提交表")
+        return csv_io.csv_response(
+            headers, data, filename, "homework-submissions.csv"
+        )
+
+    @app.route("/homework/<int:assignment_id>/import")
+    @require_perm("homework.record")
+    def homework_import(assignment_id):
+        conn = db.get_db()
+        assignment, forbidden = _homework_import_assignment(conn, assignment_id)
+        if forbidden is not None:
+            return forbidden
+        filter_params = _filter_query_params(
+            request.args, ("students", "statuses", "status")
+        )
+        return render_template(
+            "homework_import.html",
+            assignment=assignment,
+            preview=None,
+            csv_text="",
+            filename="",
+            filter_params=filter_params,
+            back_url=url_with_params(
+                "homework_detail",
+                {"assignment_id": assignment_id, **filter_params},
+            ),
+            template_url=url_with_params(
+                "homework_export_single",
+                {"assignment_id": assignment_id, **filter_params},
+            ),
+            reimport_url=url_with_params(
+                "homework_import",
+                {"assignment_id": assignment_id, **filter_params},
+            ),
+        )
+
+    @app.route("/homework/<int:assignment_id>/import/preview", methods=["POST"])
+    @require_perm("homework.record")
+    def homework_import_preview(assignment_id):
+        conn = db.get_db()
+        assignment, forbidden = _homework_import_assignment(conn, assignment_id)
+        if forbidden is not None:
+            return forbidden
+        filter_params = _filter_query_params(
+            request.form, ("students", "statuses", "status")
+        )
+        redirect_params = {"assignment_id": assignment_id, **filter_params}
+        text, filename, error = csv_io.read_csv_upload(
+            request.files.get("csv_file")
+        )
+        if error:
+            flash(error, "error")
+            return redirect(url_with_params("homework_import", redirect_params))
+        preview, error = homework_service.prepare_submission_import(
+            conn, assignment_id, text
+        )
+        if error:
+            flash(error, "error")
+            return redirect(url_with_params("homework_import", redirect_params))
+        return render_template(
+            "homework_import.html",
+            assignment=assignment,
+            preview=preview,
+            csv_text=text,
+            filename=filename,
+            filter_params=filter_params,
+            back_url=url_with_params("homework_detail", redirect_params),
+            template_url=url_with_params(
+                "homework_export_single", redirect_params
+            ),
+            reimport_url=url_with_params("homework_import", redirect_params),
+        )
+
+    @app.route("/homework/<int:assignment_id>/import/confirm", methods=["POST"])
+    @require_perm("homework.record")
+    def homework_import_confirm(assignment_id):
+        conn = db.get_db()
+        _assignment, forbidden = _homework_import_assignment(conn, assignment_id)
+        if forbidden is not None:
+            return forbidden
+        filter_params = _filter_query_params(
+            request.form, ("students", "statuses", "status")
+        )
+        redirect_params = {"assignment_id": assignment_id, **filter_params}
+        csv_text = request.form.get("csv_text") or ""
+        if not csv_text.strip():
+            flash("导入内容已失效，请重新上传 CSV 文件", "error")
+            return redirect(url_with_params("homework_import", redirect_params))
+        preview, error = homework_service.prepare_submission_import(
+            conn, assignment_id, csv_text
+        )
+        if error:
+            flash(error, "error")
+            return redirect(url_with_params("homework_import", redirect_params))
+        existing_action = (request.form.get("existing_action") or "overwrite").strip()
+        error_action = (request.form.get("error_action") or "skip").strip()
+        ok, message = homework_service.import_submission_statuses(
+            conn,
+            assignment_id,
+            preview["entries"],
+            existing_action=existing_action,
+            error_action=error_action,
+        )
+        flash(message, "success" if ok else "error")
+        if ok:
+            return redirect(
+                url_with_params("homework_detail", redirect_params)
+            )
+        return redirect(url_with_params("homework_import", redirect_params))
+
     @app.route("/homework/<int:assignment_id>")
     @require_perm("homework.view")
     def homework_detail(assignment_id):
@@ -890,19 +1182,7 @@ def register_routes(app):
         student_ids = homework_service.resolve_student_ids(
             conn, request.args.get("students")
         )
-        raw_statuses = request.args.get("statuses")
-        if raw_statuses is None:
-            legacy_status = request.args.get("status", "")
-            if legacy_status in homework_service.STATUSES:
-                statuses = [legacy_status]
-            else:
-                statuses = list(homework_service.STATUSES)
-        else:
-            statuses = []
-            for part in raw_statuses.split(","):
-                key = part.strip()
-                if key in homework_service.STATUSES and key not in statuses:
-                    statuses.append(key)
+        statuses = _parse_homework_detail_statuses(request.args)
         assignment = homework_service.get_assignment(
             conn, assignment_id, student_ids=student_ids
         )
@@ -926,6 +1206,25 @@ def register_routes(app):
             "students": homework_service.list_active_students_brief(conn),
             "selected_student_ids": student_ids,
         }
+        link_params = _filter_query_params(
+            request.args, ("students", "statuses", "status")
+        )
+        export_url = (
+            url_with_params(
+                "homework_export_single",
+                {"assignment_id": assignment_id, **link_params},
+            )
+            if meta["total"] > 0
+            else ""
+        )
+        import_url = (
+            url_with_params(
+                "homework_import",
+                {"assignment_id": assignment_id, **link_params},
+            )
+            if can_record
+            else ""
+        )
         pager = build_pager(meta)
         return render_template(
             "homework_detail.html",
@@ -938,6 +1237,8 @@ def register_routes(app):
             filter_data=filter_data,
             can_record=can_record,
             can_manage_this=can_manage_this,
+            export_url=export_url,
+            import_url=import_url,
         )
 
     @app.route("/homework/<int:assignment_id>/save", methods=["POST"])
@@ -1094,25 +1395,7 @@ def register_routes(app):
         return _class_students_redirect(request.form)
 
     def _read_student_csv_upload():
-        upload = request.files.get("csv_file")
-        if upload is None or not (upload.filename or "").strip():
-            return None, None, "请选择要导入的 CSV 文件"
-        filename = upload.filename.strip()
-        if not filename.lower().endswith(".csv"):
-            return None, filename, "请上传 .csv 格式的文件"
-        raw = upload.read()
-        if not raw:
-            return None, filename, "CSV 文件为空"
-        if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
-            encodings = ("utf-16", "utf-8-sig", "gb18030")
-        else:
-            encodings = ("utf-8-sig", "gb18030")
-        for encoding in encodings:
-            try:
-                return raw.decode(encoding), filename, None
-            except UnicodeDecodeError:
-                continue
-        return None, filename, "CSV 文件编码无法识别，请使用 UTF-8 或 GBK 编码"
+        return csv_io.read_csv_upload(request.files.get("csv_file"))
 
     @app.route("/manage/class/students/import")
     @require_perm("student.create")

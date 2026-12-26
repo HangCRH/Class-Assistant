@@ -24,6 +24,14 @@
         {% if subitems %}<span>按 {{ subitems|length }} 个子项求和</span>{% endif %}
       </p>
     </div>
+    <div class="card-actions">
+      {% if export_url %}
+      <a class="btn" href="{{ export_url }}">导出成绩表</a>
+      {% endif %}
+      {% if import_url %}
+      <a class="btn" href="{{ import_url }}">导入成绩</a>
+      {% endif %}
+    </div>
   </div>
 
   <div class="filter-bar" id="gradesTaskFilterBar" data-page="grades-task-edit">

@@ -41,11 +41,19 @@
       <h2>{{ assignment.title }}</h2>
       <p><span>截止 {{ assignment.due_date }}</span>{% if assignment.subject %}<span class="tag">{{ assignment.subject }}</span>{% endif %}</p>
     </div>
-    <div class="summary-inline">
-      <span class="tag success">已交 {{ counts.submitted }}</span>
-      <span class="tag warning">迟交 {{ counts.late }}</span>
-      <span class="tag muted">无需提交 {{ counts.exempt }}</span>
-      <span class="tag danger">未交 {{ counts.missing }}</span>
+    <div class="card-actions">
+      <div class="summary-inline">
+        <span class="tag success">已交 {{ counts.submitted }}</span>
+        <span class="tag warning">迟交 {{ counts.late }}</span>
+        <span class="tag muted">无需提交 {{ counts.exempt }}</span>
+        <span class="tag danger">未交 {{ counts.missing }}</span>
+      </div>
+      {% if export_url %}
+      <a class="btn" href="{{ export_url }}">导出提交表</a>
+      {% endif %}
+      {% if import_url %}
+      <a class="btn" href="{{ import_url }}">导入提交情况</a>
+      {% endif %}
     </div>
   </div>
   {% if assignment.description %}<p class="muted card-note">{{ assignment.description }}</p>{% endif %}

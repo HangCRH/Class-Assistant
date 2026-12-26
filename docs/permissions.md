@@ -14,7 +14,7 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
   - 查看学生名单只读信息（姓名、学号、分组、被点次数）
   - 进入首页概览（各区块仍按对应权限显示）
   - 退出登录
-- 可配置权限共 27 个，按模块分组。
+- 可配置权限共 26 个，按模块分组。
 
 ### 1.1 可配置权限目录
 
@@ -25,12 +25,11 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 | 学生名单 | `student.delete` | 移出学生 | 软删除学生（`active = 0`） |
 | 随机点名 | `rollcall.view` | 查看点名页 | 进入点名页，看候选池、次数榜、点名历史 |
 | 随机点名 | `rollcall.use` | 执行点名 | 点击抽取并写入点名记录，隐含 `rollcall.view` |
-| 作业统计 | `homework.view` | 查看作业 | 查看作业列表、作业详情、预警名单与提交情况 |
+| 作业统计 | `homework.view` | 查看作业 | 查看作业列表、作业详情、预警名单与提交情况，并导出当前可见作业数据 |
 | 作业统计 | `homework.manage` | 管理作业 | 新增 / 修改 / 删除作业，隐含 `homework.view` |
-| 作业统计 | `homework.record` | 录入提交状态 | 录入已交 / 迟交 / 未交 / 无需提交，隐含 `homework.view` |
-| 作业统计 | `homework.subject.other` | 操作其他科目作业 | 新增 / 修改 / 删除其他科目作业、修改科目、录入其他科目提交状态 |
-| 作业统计 | `homework.export` | 导出预警 | 下载预警名单 CSV，隐含 `homework.view` |
-| 成绩分析 | `grades.view` | 查看成绩 | 查看按科目 / 按考试 / 全科汇总成绩、总评、排名、统计与分布 |
+| 作业统计 | `homework.record` | 录入提交状态 | 录入、导入已交 / 迟交 / 未交 / 无需提交，隐含 `homework.view` |
+| 作业统计 | `homework.subject.other` | 操作其他科目作业 | 新增 / 修改 / 删除其他科目作业、修改科目、录入或导入其他科目提交状态 |
+| 成绩分析 | `grades.view` | 查看成绩 | 查看按科目 / 按考试 / 全科汇总成绩、总评、排名、统计与分布，并导出当前可见成绩数据 |
 | 成绩分析 | `grades.manage` | 管理成绩项 | 管理本科目成绩任务、子项、分类标签、权重 / 分数范围 / 附加分、等级与计分设置，隐含 `grades.view` |
 | 成绩分析 | `grades.record` | 录入成绩 | 按任务录入分数 / 子项 / 附加分与正常 / 缺考 / 不适用 / 未录入状态，隐含 `grades.view` |
 | 成绩分析 | `grades.exam.manage` | 管理大考 | 新建 / 编辑 / 发布 / 锁定 / 重开 / 删除大考与科目范围，隐含 `grades.view` |
@@ -58,7 +57,7 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 | 拥有 | 自动隐含 |
 |---|---|
 | `rollcall.use` | `rollcall.view` |
-| `homework.manage` / `homework.record` / `homework.export` | `homework.view` |
+| `homework.manage` / `homework.record` | `homework.view` |
 | `grades.manage` / `grades.record` / `grades.exam.manage` | `grades.view` |
 | `class.edit` | `class.view` |
 | `account.create` / `account.edit` / `account.assign_role` | `account.view` |
@@ -81,11 +80,11 @@ ClassMate 采用**数据驱动的自定义权限**：权限键、角色、角色
 | `admin` | 管理员 | 否 | 是（需 `role.edit` 且可管理） | 仅超级管理员可改 | 业务权限（见下） |
 | `user` | 普通用户 | 否 | 是（需 `role.edit` 且可管理） | 仅超级管理员可改 | 无（仅基线权限） |
 
-`admin` 默认权限（共 13 项）：
+`admin` 默认权限（共 12 项）：
 
 ```
 rollcall.view, rollcall.use
-homework.view, homework.manage, homework.record, homework.subject.other, homework.export
+homework.view, homework.manage, homework.record, homework.subject.other
 grades.view, grades.manage, grades.record, grades.subject.other
 class.view, class.edit
 ```
@@ -112,7 +111,7 @@ class.view, class.edit
 ### 2.3 账号类型与角色约束
 
 - `type = 'teacher'`：可分配任意有权限分配的角色（受第 6 节限制）。
-- `type = 'student'`：只能分配内置 `user` 角色，且必须关联一名在册且未被其他账号关联的学生；登录后首页展示个人数据，`/students/<本人 id>` 可查看本人点名、作业、成绩区块，查看其他学生仅显示基础信息。
+- `type = 'student'`：只能分配内置 `user` 角色，且必须关联一名在册且未被其他账号关联的学生；登录后首页展示个人数据，`/students/<本人 id>` 可查看本人点名、作业、成绩区块，查看其他学生仅显示基础信息；可导出本人作业与本人成绩汇总（仅本人数据，无数据时不显示入口）。
 - 非超级管理员不能创建或分配 `super_admin` 角色的账号，也不能修改、停用、重置超级管理员账号。
 
 ## 3. 数据表结构
@@ -239,8 +238,12 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `/homework` `/homework/<id>` 查看 | `homework.view` |
 | `/homework/add` 添加作业、`/homework/<id>/edit` 编辑作业、`/homework/<id>/delete` 删除作业 | `homework.manage`；非本人任教学科还需 `homework.subject.other` |
 | 保存提交状态 | `homework.record`；非本人任教学科还需 `homework.subject.other` |
-| 导出预警 CSV | `homework.export` |
+| 作业导出（预警、单作业提交表、多作业提交汇总） | `homework.view`；导出范围跟随当前可见筛选，学生本人导出走 `/my/homework.csv` |
+| 作业导入提交情况 | `homework.record`；非本人任教学科还需 `homework.subject.other`；预览/确认沿用相同校验 |
 | `/grades` 查看（按科目 / 按考试 / 全科汇总） | `grades.view` |
+| 成绩导出（统计表、单任务成绩表） | `grades.view`；导出范围跟随当前可见筛选；锁定大考可导出、草稿不可见 |
+| 成绩导入（单任务） | `grades.record`；非本人任教学科还需 `grades.subject.other`；锁定大考禁止导入 |
+| 学生本人导出 `/my/homework.csv`、`/my/grades.csv` | 学生账号且已关联在册学生（仅导出本人数据） |
 | `/grades/edit` 任务列表与 `/grades/edit/<task_id>` 单任务录入 | `grades.record`；非本人任教学科还需 `grades.subject.other` |
 | `/grades/big-exams` 大考管理（新建 / 编辑 / 发布 / 锁定 / 重开 / 删除） | `grades.exam.manage` |
 | `/grades/exams` 成绩项设置（普通任务、子项、科目、等级、计分设置） | `grades.manage`；非本人任教学科还需 `grades.subject.other`；科目增删改还需 `grades.subject.other` 或 `grades.exam.manage` |
@@ -275,6 +278,8 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | 成绩项设置 | `can("grades.manage")` |
 
 `homework.subject.other` / `grades.subject.other` 约束**所有写操作**，不只是新增：没有该权限时，新增 / 修改 / 删除、修改科目、录入提交状态或成绩都只能作用于科目等于账号本人任教学科的条目；账号未设置任教学科（科目为空）时不能写入任何科目；有该权限时可操作任意科目。
+
+导出统一遵循「有可见数据才能导出、导出范围等于当前可见筛选范围」：没有任何可见数据的账号不显示导出入口，直接访问导出路由也会被拒绝而不是生成空文件；筛选参数（作业/学生/状态、成绩视图/任务/大考/学生/附加分）会随导出链接传递，导入完成后重定向回原页面并保留筛选。
 
 菜单项显示规则：
 

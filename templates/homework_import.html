@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}导入提交情况 {{ site_title }}{% endblock %}
+{% block page_title %}作业统计{% endblock %}
+{% block page_desc %}<p>导入单个作业的学生提交情况</p>{% endblock %}
+{% block content %}
+{% include "_tabs_homework.html" %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <a class="link" href="{{ back_url }}">← 返回作业详情</a>
+      <h2>{% if preview %}导入预览{% else %}导入提交情况{% endif %}</h2>
+      <p>
+        <span>{{ assignment.title }}</span>
+        {% if assignment.subject %}<span class="tag">{{ assignment.subject }}</span>{% endif %}
+      </p>
+    </div>
+    <div class="card-actions">
+      <a class="btn" href="{{ template_url }}">下载当前提交表（模板）</a>
+    </div>
+  </div>
+
+  {% if not preview %}
+  <div class="notice">
+    <b>怎么填：</b>可以点击右上角「下载当前提交表（模板）」，用 Microsoft Office Excel / WPS 表格修改后，另存为 CSV 再上传；也可以把表格发给 AI，按「学号,姓名,分组,提交状态」整理成 CSV。<br>
+    <b>填写要求：</b>表头包含「学号」「姓名」「分组」「提交状态」；「学号」「提交状态」必填，姓名用于核对。<br>
+    <b>状态可填：</b>已交、迟交、未交、无需提交；留空表示保持当前状态（没有记录的学生仍为未交）。<br>
+    <b>注意：</b>请上传 .csv 文件，不要直接上传 .xlsx；文件内学号不要重复。
+  </div>
+  <form method="post" action="{{ url_for('homework_import_preview', assignment_id=assignment.id) }}" enctype="multipart/form-data" class="form-grid">
+    {{ csrf_field() }}
+    {% for key, value in filter_params.items() %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    <div class="form-row form-row-wide">
+      <label for="csv_file">选择 CSV 文件</label>
+      <input id="csv_file" name="csv_file" type="file" accept=".csv,text/csv" required>
+    </div>
+    <div class="form-actions form-row-wide">
+      <a class="btn" href="{{ back_url }}">取消</a>
+      <button type="submit" class="btn btn-primary">解析并预览</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="muted card-note">已解析文件：{{ filename or "CSV 文件" }}</p>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">总行数</span><span class="info-value">{{ preview.total }}</span></div>
+    <div class="info-item"><span class="info-label">可更新</span><span class="info-value">{{ preview.change_count }}</span></div>
+    <div class="info-item"><span class="info-label">无变化</span><span class="info-value">{{ preview.same_count }}</span></div>
+    <div class="info-item"><span class="info-label">错误行</span><span class="info-value">{{ preview.error_count }}</span></div>
+  </div>
+
+  {% if preview.error_count > 0 %}
+  <div class="notice warning">有 {{ preview.error_count }} 行存在错误，请查看下方明细；确认导入时请选择如何处理错误行。</div>
+  {% endif %}
+  {% if preview.change_count > 0 %}
+  <div class="notice">有 {{ preview.change_count }} 条提交状态将被更新，请确认下方变化内容。</div>
+  {% endif %}
+  {% if preview.change_count == 0 and preview.error_count == 0 %}
+  <div class="notice">没有需要更新的提交状态。</div>
+  {% endif %}
+
+  <div class="table-wrap section-gap">
+    <table class="table">
+      <thead>
+        <tr><th>行号</th><th>学号</th><th>姓名</th><th>提交状态</th><th>变化 / 提示</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in preview.entries %}
+        <tr>
+          <td>{{ entry.line_no }}</td>
+          <td>{{ entry.student_no or "—" }}</td>
+          <td>{{ entry.name or "—" }}</td>
+          <td>{{ entry.status_label or "—" }}</td>
+          <td>
+            {% if entry.kind == "error" %}
+            <span class="tag danger">错误</span> {{ entry.message }}
+            {% elif entry.kind == "change" %}
+            <span class="tag success">可更新</span> {{ entry.change_text }}
+            {% else %}
+            <span class="tag muted">无变化</span> {{ entry.change_text }}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" action="{{ url_for('homework_import_confirm', assignment_id=assignment.id) }}" class="form-grid section-gap">
+    {{ csrf_field() }}
+    <textarea name="csv_text" hidden>{{ csv_text }}</textarea>
+    {% for key, value in filter_params.items() %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    {% if preview.existing_count > 0 %}
+    <fieldset class="form-row form-row-wide">
+      <legend>已有提交记录处理</legend>
+      <label class="checkbox-row">
+        <input type="radio" name="existing_action" value="overwrite" checked>
+        <span>覆盖已有（更新为本文件中的状态）</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="existing_action" value="skip">
+        <span>跳过已有（只处理当前没有提交记录的学生）</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="existing_action" value="cancel">
+        <span>取消导入（不写入任何提交状态）</span>
+      </label>
+    </fieldset>
+    {% else %}
+    <input type="hidden" name="existing_action" value="overwrite">
+    {% endif %}
+    {% if preview.error_count > 0 %}
+    <fieldset class="form-row form-row-wide">
+      <legend>错误行处理</legend>
+      <label class="checkbox-row">
+        <input type="radio" name="error_action" value="cancel" checked>
+        <span>取消导入（不写入任何提交状态）</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="error_action" value="skip">
+        <span>忽略错误行，继续导入其他有效行</span>
+      </label>
+    </fieldset>
+    {% else %}
+    <input type="hidden" name="error_action" value="skip">
+    {% endif %}
+    <div class="form-actions form-row-wide">
+      <a class="btn" href="{{ reimport_url }}">重新选择文件</a>
+      <button type="submit" class="btn btn-primary">确认导入</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

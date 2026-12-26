@@ -25,7 +25,6 @@ DEFAULT_PERMISSION_IMPLICATIONS = (
     ("rollcall.use", "rollcall.view"),
     ("homework.manage", "homework.view"),
     ("homework.record", "homework.view"),
-    ("homework.export", "homework.view"),
     ("grades.manage", "grades.view"),
     ("grades.record", "grades.view"),
     ("grades.exam.manage", "grades.view"),

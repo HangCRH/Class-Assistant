@@ -1,3 +1,5 @@
+import csv
+import io
 from datetime import datetime
 
 from services.common import today_text
@@ -5,6 +7,27 @@ from services.paging import page_meta
 
 STATUSES = ("submitted", "late", "missing", "exempt")
 STATUS_FILTERS = ("in_progress", "closed", "missing")
+STATUS_LABELS = {
+    "submitted": "已交",
+    "late": "迟交",
+    "missing": "未交",
+    "exempt": "无需提交",
+}
+STATUS_ALIASES = {
+    "submitted": "submitted",
+    "已交": "submitted",
+    "late": "late",
+    "迟交": "late",
+    "missing": "missing",
+    "未交": "missing",
+    "exempt": "exempt",
+    "无需提交": "exempt",
+}
+IMPORT_COLUMN_ALIASES = {
+    "student_no": {"学号", "学生学号", "编号", "student_no", "studentno", "no"},
+    "name": {"姓名", "学生姓名", "名字", "name"},
+    "status": {"提交状态", "状态", "作业状态", "status", "submission_status"},
+}
 
 
 def parse_id_list(raw):
@@ -457,6 +480,323 @@ def missing_streaks(conn, threshold=2, assignment_ids=None, student_ids=None):
             )
     result.sort(key=lambda item: (-item["streak"], item["student_no"], item["id"]))
     return result
+
+
+def list_assignment_export_rows(conn, assignment_id, student_ids=None, statuses=None):
+    active_students = conn.execute(
+        "SELECT id, student_no, name, group_name FROM students WHERE active = 1 "
+        "ORDER BY student_no ASC, id ASC"
+    ).fetchall()
+    selected_ids = _clean_ids(student_ids)
+    if selected_ids is not None:
+        allowed = set(selected_ids)
+        active_students = [student for student in active_students if student["id"] in allowed]
+    status_list = _normalize_statuses(statuses)
+    status_set = set(status_list)
+    subs = {}
+    for row in conn.execute(
+        "SELECT student_id, status FROM submissions WHERE assignment_id = ?",
+        (assignment_id,),
+    ).fetchall():
+        subs[row["student_id"]] = row["status"]
+    rows = []
+    for student in active_students:
+        status = subs.get(student["id"], "missing")
+        if status not in STATUSES:
+            status = "missing"
+        if status not in status_set:
+            continue
+        rows.append(
+            {
+                "student_id": student["id"],
+                "student_no": student["student_no"],
+                "name": student["name"],
+                "group_name": student["group_name"],
+                "status": status,
+                "status_label": STATUS_LABELS[status],
+            }
+        )
+    return rows
+
+
+def matrix_export_data(conn, assignment_ids=None, student_ids=None, statuses=None):
+    rows = compute_assignment_rows(
+        conn, assignment_ids=assignment_ids, student_ids=student_ids
+    )
+    if statuses is not None:
+        rows = filter_assignment_rows(rows, statuses)
+    active_students = list_active_students_brief(conn)
+    selected_ids = _clean_ids(student_ids)
+    if selected_ids is not None:
+        allowed = set(selected_ids)
+        active_students = [student for student in active_students if student["id"] in allowed]
+    if not rows or not active_students:
+        return {"headers": [], "rows": [], "assignment_count": 0, "student_count": 0}
+    assignment_id_list = [item["id"] for item in rows]
+    student_id_list = [student["id"] for student in active_students]
+    subs = {}
+    placeholders_a = ",".join("?" for _ in assignment_id_list)
+    placeholders_s = ",".join("?" for _ in student_id_list)
+    for row in conn.execute(
+        "SELECT assignment_id, student_id, status FROM submissions "
+        "WHERE assignment_id IN (" + placeholders_a + ") "
+        "AND student_id IN (" + placeholders_s + ")",
+        assignment_id_list + student_id_list,
+    ).fetchall():
+        subs[(row["assignment_id"], row["student_id"])] = row["status"]
+    title_counts = {}
+    for item in rows:
+        title_counts[item["title"]] = title_counts.get(item["title"], 0) + 1
+    used = set()
+    headers = ["学号", "姓名", "分组"]
+    for item in rows:
+        title = item["title"]
+        if title_counts[title] > 1:
+            title = "%s（%s）" % (title, item["due_date"] or item["id"])
+        unique = title
+        suffix = 2
+        while unique in used:
+            unique = "%s（%d）" % (title, suffix)
+            suffix += 1
+        used.add(unique)
+        headers.append(unique)
+    data_rows = []
+    for student in active_students:
+        row = [student["student_no"], student["name"], student["group_name"]]
+        for item in rows:
+            status = subs.get((item["id"], student["id"]), "missing")
+            if status not in STATUSES:
+                status = "missing"
+            row.append(STATUS_LABELS[status])
+        data_rows.append(row)
+    return {
+        "headers": headers,
+        "rows": data_rows,
+        "assignment_count": len(rows),
+        "student_count": len(active_students),
+    }
+
+
+def student_homework_export_rows(conn, student_id):
+    assignments = conn.execute(
+        "SELECT id, title, due_date, subject FROM assignments "
+        "ORDER BY due_date DESC, id DESC"
+    ).fetchall()
+    subs = {}
+    for row in conn.execute(
+        "SELECT assignment_id, status FROM submissions WHERE student_id = ?",
+        (student_id,),
+    ).fetchall():
+        subs[row["assignment_id"]] = row["status"]
+    rows = []
+    for assignment in assignments:
+        status = subs.get(assignment["id"], "missing")
+        if status not in STATUSES:
+            status = "missing"
+        rows.append(
+            {
+                "title": assignment["title"],
+                "subject": assignment["subject"],
+                "due_date": assignment["due_date"],
+                "status": status,
+                "status_label": STATUS_LABELS[status],
+            }
+        )
+    return rows
+
+
+def _parse_status_value(raw):
+    text = (raw or "").strip()
+    if not text:
+        return None, None
+    status = STATUS_ALIASES.get(text.lower())
+    if status is None:
+        return None, "提交状态无效（应为：已交、迟交、未交、无需提交）"
+    return status, None
+
+
+def prepare_submission_import(conn, assignment_id, text):
+    text = text or ""
+    if text.startswith("\ufeff"):
+        text = text.lstrip("\ufeff")
+    if not text.strip():
+        return None, "CSV 文件为空"
+    reader = csv.reader(io.StringIO(text))
+    rows = []
+    for row in reader:
+        cells = [("" if cell is None else str(cell)).strip() for cell in row]
+        if any(cell != "" for cell in cells):
+            rows.append((reader.line_num, cells))
+    if not rows:
+        return None, "CSV 文件为空"
+
+    _first_line, first_cells = rows[0]
+    header_map = {}
+    for index, cell in enumerate(first_cells):
+        normalized = cell.strip().lower()
+        for key, aliases in IMPORT_COLUMN_ALIASES.items():
+            if normalized in aliases or normalized == key:
+                header_map.setdefault(key, index)
+                break
+    if "student_no" not in header_map or "status" not in header_map:
+        return None, "表头必须包含「学号」和「提交状态」两列"
+    data_rows = rows[1:]
+    if not data_rows:
+        return None, "CSV 中没有提交数据"
+
+    students = {}
+    for row in conn.execute(
+        "SELECT id, student_no, name, active FROM students ORDER BY id ASC"
+    ).fetchall():
+        students[row["student_no"]] = dict(row)
+    existing = {}
+    if assignment_id is not None:
+        for row in conn.execute(
+            "SELECT student_id, status FROM submissions WHERE assignment_id = ?",
+            (assignment_id,),
+        ).fetchall():
+            existing[row["student_id"]] = row["status"]
+
+    seen_in_file = {}
+    entries = []
+    for line_no, cells in data_rows:
+        def cell(key):
+            index = header_map.get(key)
+            if index is None or index >= len(cells):
+                return ""
+            return cells[index]
+
+        student_no = cell("student_no")
+        name = cell("name")
+        raw_status = cell("status")
+        errors = []
+        status_value, status_error = _parse_status_value(raw_status)
+        if status_error:
+            errors.append(status_error)
+        student = None
+        if not student_no:
+            errors.append("学号不能为空")
+        else:
+            student = students.get(student_no)
+            if student is None:
+                errors.append("学号不存在")
+            elif not student["active"]:
+                errors.append("学生已移出，不能导入")
+            elif name and name != student["name"]:
+                errors.append("姓名与学号不匹配（当前为「%s」）" % student["name"])
+        entry = {
+            "line_no": line_no,
+            "student_id": student["id"] if student is not None else None,
+            "student_no": student_no,
+            "name": name or (student["name"] if student is not None else ""),
+            "status": status_value,
+            "status_label": STATUS_LABELS.get(status_value, "") if status_value else "",
+            "existing_status": None,
+            "existing_label": "",
+            "has_record": False,
+            "kind": "error",
+            "message": "",
+            "change_text": "",
+        }
+        if errors:
+            entry["message"] = "；".join(errors)
+            entries.append(entry)
+            continue
+        if student_no in seen_in_file:
+            entry["message"] = "文件内学号重复（首次出现在第 %d 行）" % seen_in_file[student_no]
+            entries.append(entry)
+            continue
+        seen_in_file[student_no] = line_no
+        existing_status = existing.get(student["id"], "missing")
+        if existing_status not in STATUSES:
+            existing_status = "missing"
+        entry["existing_status"] = existing_status
+        entry["existing_label"] = STATUS_LABELS[existing_status]
+        entry["has_record"] = student["id"] in existing
+        if status_value is None:
+            entry["kind"] = "same"
+            entry["change_text"] = "保持当前状态（%s）" % entry["existing_label"]
+        elif status_value == existing_status:
+            entry["kind"] = "same"
+            entry["change_text"] = "无变化（%s）" % entry["existing_label"]
+        else:
+            entry["kind"] = "change"
+            entry["change_text"] = "%s → %s" % (
+                entry["existing_label"],
+                STATUS_LABELS[status_value],
+            )
+        entries.append(entry)
+    result = {
+        "entries": entries,
+        "total": len(entries),
+        "change_count": sum(1 for entry in entries if entry["kind"] == "change"),
+        "same_count": sum(1 for entry in entries if entry["kind"] == "same"),
+        "error_count": sum(1 for entry in entries if entry["kind"] == "error"),
+        "existing_count": sum(
+            1 for entry in entries if entry["kind"] != "error" and entry["has_record"]
+        ),
+    }
+    return result, None
+
+
+def import_submission_statuses(
+    conn,
+    assignment_id,
+    entries,
+    existing_action="overwrite",
+    error_action="skip",
+):
+    if existing_action not in ("overwrite", "skip", "cancel"):
+        return False, "已有提交状态处理方式无效"
+    if error_action not in ("skip", "cancel"):
+        return False, "错误行处理方式无效"
+    if existing_action == "cancel" or error_action == "cancel":
+        return True, "已取消导入，未写入任何提交状态"
+    assignment = conn.execute(
+        "SELECT id FROM assignments WHERE id = ?", (assignment_id,)
+    ).fetchone()
+    if assignment is None:
+        return False, "作业不存在"
+    updated = 0
+    skipped_existing = 0
+    skipped_same = 0
+    skipped_errors = 0
+    for entry in entries:
+        if entry["kind"] == "error":
+            skipped_errors += 1
+            continue
+        if entry["kind"] == "same" or entry["status"] is None:
+            skipped_same += 1
+            continue
+        if existing_action == "skip" and entry["has_record"]:
+            skipped_existing += 1
+            continue
+        active = conn.execute(
+            "SELECT 1 FROM students WHERE id = ? AND active = 1",
+            (entry["student_id"],),
+        ).fetchone()
+        if active is None:
+            skipped_errors += 1
+            continue
+        conn.execute(
+            "INSERT INTO submissions (assignment_id, student_id, status) VALUES (?, ?, ?) "
+            "ON CONFLICT(assignment_id, student_id) DO UPDATE SET status = excluded.status",
+            (assignment_id, entry["student_id"], entry["status"]),
+        )
+        updated += 1
+    conn.commit()
+    parts = []
+    if updated:
+        parts.append("写入 %d 条" % updated)
+    if skipped_existing:
+        parts.append("跳过已有 %d 条" % skipped_existing)
+    if skipped_same:
+        parts.append("跳过无变化 %d 条" % skipped_same)
+    if skipped_errors:
+        parts.append("跳过错误 %d 行" % skipped_errors)
+    if not parts:
+        return True, "没有导入任何提交状态"
+    return True, "导入完成：" + "，".join(parts)
 
 
 def student_homework_summary(conn, student_id):

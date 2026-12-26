@@ -71,7 +71,7 @@
 
 - 权限键、角色、隐含关系、防提权规则全部按 [permissions.md](./permissions.md)；代码只查权限键，不写死 `role == "admin"`。
 - `super_admin` 始终拥有全部权限，不写 `role_permissions`；系统始终保留至少一个启用的超级管理员。
-- 权限键已更名为 `homework.view / homework.manage / homework.record / homework.subject.other / homework.export` 与 `grades.view / grades.manage / grades.record / grades.subject.other`；旧键 `homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit` 在启动时自动从 `permissions`、`role_permissions`、`permission_implications` 中清理，不覆盖其他有效配置。系统 `admin` 默认角色仍为 13 项（使用新键）。
+- 权限键为 `homework.view / homework.manage / homework.record / homework.subject.other` 与 `grades.view / grades.manage / grades.record / grades.exam.manage / grades.subject.other`；导出权限已并入 `homework.view` / `grades.view`，旧键 `homework.create` / `homework.edit` / `homework.export` / `grades.exam.create` / `grades.edit` 在启动时自动从 `permissions`、`role_permissions`、`permission_implications` 中清理，不覆盖其他有效配置。系统 `admin` 默认角色为 12 项权限。
 - `homework.subject.other` / `grades.subject.other` 对所有写操作生效：无该权限时只能写科目等于账号 `accounts.subject` 的条目；账号科目为空且无该权限时不能写入；有该权限时可操作任意科目。前端隐藏 / 禁用按钮，后端统一校验。
 - 每次请求从数据库按 `session["uid"]` 加载账号和权限，不在 session 里缓存角色 / 权限。
 - 菜单、按钮按 `can()` 显示只是交互层，后端每个路由必须用 `@require_perm(...)` 校验。
@@ -176,3 +176,15 @@
 - 多选筛选：`multiselect.js` 支持条目带 `tabs` 数组，`/grades?view=exam` 的大考筛选弹窗按科目分组时，跨科大考会出现在其覆盖的每个科目页签下（并保留「全部」页签与搜索）；成绩统计按科目视图使用任务多选（`tasks`），按考试视图使用大考多选（`exams`），全科汇总/各视图均支持学生多选（`students`）。
 - 演示数据：`seed.py` 生成科目（信息技术 / 数学 / 语文）、已发布大考「期中考试」（信息技术 / 语文）以及配套普通任务（权重按科目合计 100%）；旧演示账号与作业、点名数据保留。
 - 未提供生产迁移脚本；应用启动时自动迁移旧库。`demo.db` 未修改，验证使用临时数据库副本。
+
+## 11. 作业与成绩导入导出（已落地）
+
+- 公共辅助：新增 `services/csv_io.py`（`read_csv_upload` 编码自动识别、`csv_text` / `csv_response` 带 UTF-8 BOM，沿用标准库 `csv`，无新依赖）；`services/common.py` 新增 `url_with_params`，保留显式空筛选参数（如 `students=`）并兼容路径参数（`assignment_id` / `task_id`）。
+- 权限：移除 `homework.export`；作业所有导出使用 `homework.view`，成绩所有导出使用 `grades.view`；导出范围严格跟随当前可见筛选（作业/学生/状态、成绩视图/任务/大考/学生/附加分），不跟随分页；当前筛选无可见数据时模板不显示导出入口，路由重定向并 flash 提示，不生成空文件。
+- 学生本人导出：`GET /my/homework.csv`、`GET /my/grades.csv` 仅允许 `type='student'` 且关联在册学生的账号访问，只查 `g.account["student_id"]` 对应数据；非学生账号返回 403；无数据时重定向提示；首页快捷链接与学生详情顶栏仅在对应数据非空时显示入口。
+- 作业服务：`services/homework.py` 新增 `list_assignment_export_rows`、`matrix_export_data`、`student_homework_export_rows`、`prepare_submission_import`、`import_submission_statuses`；状态支持中文/英文别名，留空保持原状态，未知学号/已移出/姓名不符/文件内重复/非法状态为错误行；预览统计变更/无变化/错误与 `existing_count`；确认支持 `overwrite` / `skip` / `cancel` 与错误行 `skip` / `cancel`。
+- 作业路由：`/homework/<id>/export.csv`（单作业提交表，随 `students` / `statuses` 筛选）、`/homework/export-matrix.csv`（学生 × 当前筛选作业汇总）、`/homework/<id>/import`、`/import/preview`、`/import/confirm`（导入需 `homework.record`，非本人任教学科需 `homework.subject.other`；确认后重定向详情并保留筛选）；原 `/homework/export.csv` 预警导出保留，权限改为 `homework.view`。
+- 成绩服务：`services/gradebook.py` 新增 `get_task_export_data`、`prepare_grade_import`、`import_grade_entries`、`student_grade_export_data`；单任务导出列为基础三列 + `分数` 或 `子项:<名称>` + `合计` + `附加分`（未录入行状态留空，便于填分）；导入支持状态别名/留空推断、子项完整性、附加分上限与数值范围校验；锁定大考禁止导入。
+- 成绩路由：`/grades/edit/<task_id>/export.csv`（`grades.view`，锁定可导出、草稿 404）、`/grades/edit/<task_id>/import*`（`grades.record`，非本人任教学科需 `grades.subject.other`，锁定重定向并提示）、`/grades/export.csv`（`grades.view`，按当前 `view/subject/tasks/exams/students/bonus` 导出当前统计视图，按考试/全科为扁平汇总列）。
+- 模板：新增 `templates/homework_import.html`、`templates/grades_import.html`（上传→预览→确认，摘要、明细、已有处理/错误行处理、筛选隐藏字段）；作业一览/详情、成绩统计/单任务录入、学生详情增加导出/导入入口。沿用 `student_import` 的表格与表单样式，不写行内样式表。
+- 验证：临时数据库副本覆盖单作业/预警/汇总导出、作业导入预览与确认、错误行取消/忽略、已有跳过、成绩普通与子项导入、锁定大考阻止导入、三种统计视图导出、学生本人导出与无数据拒绝、权限清理；路由测试与浏览器验证均使用独立临时数据库副本。

@@ -219,7 +219,7 @@ wang
 
 ### 5.1 作业一览 `/homework`
 
-- **权限**：查看需要 `homework.view`；「添加作业」标签需要 `homework.manage`；「导出预警」需要 `homework.export`。
+- **权限**：查看需要 `homework.view`；「添加作业」标签需要 `homework.manage`；导出当前可见作业数据同样需要 `homework.view`，没有可见数据时不显示导出入口。
 - 顶部标签页：作业一览 / 添加作业；页面顶部不放同名按钮。
 - 筛选栏位于标签页下方、列表上方，由多选筛选组件组成：
   - 作业多选：按科目标签页分组选择；对话框标签页最前为「全部」（列出全部作业并支持搜索），默认全选；对话框内有当前选中数量、标签页蓝色徽标数量、按个性化每页条数的分页、选中全部 / 全选当前页 / 清空已选、跨页保留选择，取消不保存；
@@ -237,7 +237,10 @@ wang
 
 - 分页：每页条数由「个性化」设置（默认 10），排序按截止日期倒序 + `id` 兜底。
 - 无作业时显示空状态「还没有作业」，有 `homework.manage` 时引导去添加。
-- 导出入口：`/homework/export.csv` 链接，URL 携带当前选中的作业与学生；权限 `homework.export`。CSV 内容与文件名仍包含班级信息（如「班级名称-作业预警.csv」）。
+- 导出入口：
+  - 预警区「导出预警」→ `/homework/export.csv`，URL 携带当前选中的作业与学生；CSV 内容与文件名仍包含班级信息（如「班级名称-作业预警.csv」）。
+  - 作业一览「导出提交汇总」→ `/homework/export-matrix.csv`，按当前筛选的作业、学生与状态导出学生 × 作业的提交状态矩阵（UTF-8 BOM，不用于导入）。
+  - 以上导出均使用 `homework.view`；当前筛选下没有数据时不显示按钮，直接访问导出路由也不生成空文件。
 
 ### 5.2 添加 / 编辑作业 `/homework/add`、`/homework/<id>/edit`
 
@@ -268,6 +271,10 @@ wang
 - 保存按钮：只提交当前页；表单隐藏 `page` 与当前筛选状态，保存后回到原筛选页。
 - 从未记录的学生默认显示「未交」。
 - 提交状态与统计口径：`submitted` 已交、`late` 迟交、`missing` 未交、`exempt` 无需提交。无需提交不计入未交人数，并在连续未交统计中跳过（不打断也不计入连续次数），在统计中单独计数。
+- 单作业导入导出：
+  - 作业详情页「导出提交表」→ `/homework/<id>/export.csv`，列：学号、姓名、分组、提交状态；跟随当前学生与状态筛选，可作为导入模板。
+  - 作业详情页「导入提交情况」→ `/homework/<id>/import`：上传 CSV → 预览（可更新 / 无变化 / 错误行与旧状态 → 新状态）→ 确认；表头含「学号」「提交状态」，姓名用于核对；状态支持中文/英文，留空保持原状态；预览时选择覆盖已有 / 跳过已有 / 取消导入，错误行默认取消或忽略错误行继续；导入完成后返回原详情并保留筛选。
+  - 导入需 `homework.record`；非本人任教学科还需 `homework.subject.other`；无可见数据时不显示导出入口；`homework.export` 权限键已移除，导出权限并入 `homework.view`。
 
 ## 6. 成绩模块
 
@@ -547,7 +554,7 @@ p_i = w_i / Σ w_i
 | 账号管理 `/manage/accounts` | JS 局部刷新（`/api/accounts`） | 全部 / 教师 / 学生 / 启用 / 停用 | 10 |
 | 角色权限 `/manage/roles` | 服务端分页 | —（系统角色与自定义角色合并显示） | 10 |
 | 首页待办与列表预览 | 不分页 | — | 最多 5~6 条，超出显示「查看全部」 |
-| 作业一览页的连续未交预警 | 不分页 | — | 最多显示前 10 条，完整数据用导出 CSV |
+| 作业一览页的连续未交预警 | 不分页 | — | 最多显示前 10 条，完整数据用导出提交汇总 / 预警 CSV |
 | 名单 / 成绩等导出 | — | — | 按页循环拉取 |
 
 **补充约定**：
@@ -652,8 +659,16 @@ ALTER TABLE scores ADD COLUMN absent INTEGER NOT NULL DEFAULT 0;
 | `/homework/<id>/edit` | GET/POST | `homework.manage`（其他科目还需 `homework.subject.other`） | 编辑作业 / 修改科目 |
 | `/homework/<id>/delete` | POST | `homework.manage`（其他科目还需 `homework.subject.other`） | 删除作业（确认，级联删除提交记录） |
 | `/homework/<id>/save` | POST | `homework.record`（其他科目还需 `homework.subject.other`） | 保存提交状态（已交 / 迟交 / 未交 / 无需提交） |
-| `/homework/export.csv` | GET | `homework.export` | 导出预警名单（范围跟随 URL 中的多选作业 / 学生） |
-| `/grades` | GET | `grades.view` | 成绩统计一览（查询参数 `exams` / `students` / `mode` / `bonus`） |
+| `/homework/export.csv` | GET | `homework.view` | 导出预警名单（范围跟随 URL 中的多选作业 / 学生；无可见数据时拒绝生成空文件） |
+| `/homework/export-matrix.csv` | GET | `homework.view` | 导出作业提交汇总（学生 × 当前筛选作业；`assignments` / `students` / `statuses`） |
+| `/homework/<id>/export.csv` | GET | `homework.view` | 导出单作业提交表（跟随 `students` / `statuses` 筛选，可作为导入模板） |
+| `/homework/<id>/import` / `import/preview` / `import/confirm` | GET/POST | `homework.record`（其他科目还需 `homework.subject.other`） | 上传 CSV → 预览 → 确认导入提交状态 |
+| `/my/homework.csv` | GET | 学生账号且已关联在册学生 | 导出本人作业记录；无数据或非本人关联学生时拒绝 |
+| `/grades` | GET | `grades.view` | 成绩统计一览（查询参数 `view` / `subject` / `tasks` / `exams` / `students` / `bonus`） |
+| `/grades/export.csv` | GET | `grades.view` | 导出当前统计视图与筛选范围（按科目 / 按考试 / 全科汇总；不跟随分页） |
+| `/grades/edit/<task_id>/export.csv` | GET | `grades.view` | 导出单任务成绩表（跟随 `students` 筛选；子项列带 `子项:` 前缀） |
+| `/grades/edit/<task_id>/import` / `import/preview` / `import/confirm` | GET/POST | `grades.record`（其他科目还需 `grades.subject.other`；锁定大考禁止） | 上传 CSV → 预览 → 确认导入成绩 |
+| `/my/grades.csv` | GET | 学生账号且已关联在册学生 | 导出本人成绩汇总；无数据或非本人关联学生时拒绝 |
 | `/grades/edit` | GET/POST | `grades.record`（其他科目还需 `grades.subject.other`） | 录入成绩（查询参数 `exams` / `students`，保存 `score_*` / `bonus_*` / `absent_*`） |
 | `/grades/exams` | GET/POST | `grades.manage`（其他科目还需 `grades.subject.other`） | 成绩项设置：新增成绩项、默认计分公式、等级管理、成绩项表格 |
 | `/grades/exams/<id>/edit` | POST | `grades.manage`（其他科目还需 `grades.subject.other`） | 编辑成绩项字段 |
@@ -738,7 +753,8 @@ API 路由无权限返回 403 JSON。
 - [ ] 总评计算：有效分 = 分数 + 附加分（可开关）；缺考按 0 分计入权重；未录入不参与并重算权重分母；满分一致用原始加权，否则归一化到 100 后加权；总评可超过 100；排名为 1, 2, 2, 4。
 - [ ] 录入成绩：多选成绩项与学生；每格含分数、附加分（仅 `bonus_max > 0` 显示）与缺考勾选；勾选缺考清空并禁用输入；留空未勾选为未录入；校验 `min_score`~`max_score` 与 `0~bonus_max`；保存后回到原页。
 - [ ] 成绩项设置：全局默认公式（`formula_mode` / `include_bonus`）与通俗说明；等级可增删改且至少保留一个；成绩项表格可新增 / 行内编辑名称、科目、权重、`min_score`、`max_score`、`bonus_max` / 删除（确认并级联删除成绩）；科目限制对所有写操作生效。
-- [ ] 启动时清理旧权限键（`homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit`）及其角色权限与隐含关系，系统管理员默认角色仍为 13 项新权限。
+- [ ] 启动时清理旧权限键（`homework.create` / `homework.edit` / `grades.exam.create` / `grades.edit` / `homework.export`）及其角色权限与隐含关系，系统管理员默认角色为 12 项新权限。
+- [ ] 作业/成绩导出权限并入 `homework.view` / `grades.view`；学生账号仅可导出本人作业与成绩汇总，无可见数据时不显示导出入口且直接访问导出路由被拒绝；导出范围跟随当前筛选，不跟随分页。
 
 ### 13.6 随机点名
 
@@ -790,3 +806,18 @@ API 路由无权限返回 403 JSON。
 - 导入页说明 CSV 是逗号分隔纯文本表格，可用 Microsoft Office Excel / WPS 表格 / 记事本编辑，在 Excel/WPS 中另存为 CSV（逗号分隔）即可；不要直接上传 `.xlsx`；提示也可把混乱表格内容发给 AI 整理成标准四列 CSV 后再导入。
 - 学生导出：学生管理卡片「导出学生」可选列（学号、姓名、分组、必点系数、状态，默认全选），按当前分组与状态筛选导出当前筛选结果；公开学生名单页提供「导出名单」按当前搜索与分组导出公开列。导出为 UTF-8 BOM CSV，走浏览器下载（Content-Disposition attachment）。
 - 导出列权限：公开列（学号、姓名、分组）任意已登录账号可导出；必点系数、状态列需要 `can_access_class()`，后端强制校验，无权限请求受保护列返回 403。
+
+## 更新：作业与成绩导入导出
+
+- **导出权限统一为可见范围**：移除 `homework.export`；作业导出使用 `homework.view`，成绩导出使用 `grades.view`。导出链接携带当前筛选参数，导出范围等于当前可见筛选范围且不跟随分页；当前筛选无可见数据时不显示按钮，直接访问导出路由重定向并提示，不生成空文件。系统 `admin` 默认权限变为 12 项。
+- **作业导出**：
+  - `/homework/<id>/export.csv`：单作业提交表（学号、姓名、分组、提交状态），跟随 `students` / `statuses` 筛选，可作为导入模板。
+  - `/homework/export-matrix.csv`：学生 × 当前筛选作业的提交汇总（列为学号、姓名、分组 + 各作业；作业重名时列头补截止日期或序号）。
+  - `/homework/export.csv`：保留预警导出，内容与班级信息头部保持现状。
+- **作业导入**：`/homework/<id>/import*`（`homework.record` + 非本人任教学科需 `homework.subject.other`）。表头包含「学号」「提交状态」，姓名可选核对；状态支持中文/英文，留空保持原状态；预览显示可更新 / 无变化 / 错误行与旧状态 → 新状态；确认时选择覆盖已有 / 跳过已有 / 取消导入，错误行默认取消或忽略错误行继续；确认后重定向回详情并保留筛选。
+- **成绩导出**：
+  - `/grades/edit/<task_id>/export.csv`：单任务成绩表（学号、姓名、状态、分数或 `子项:<名称>` 列 + 合计 + 附加分）；跟随 `students` 筛选；未录入行状态留空便于填写分数；锁定大考可导出、草稿不可见。
+  - `/grades/export.csv`：按当前成绩统计视图与 `view/subject/tasks/exams/students/bonus` 筛选导出（按科目为任务列 + 总评 + 等级；按考试为扁平明细；全科汇总为各科 + 全科总评 + 缺科数 + 等级），忽略 `page`。
+- **成绩导入**：`/grades/edit/<task_id>/import*`（`grades.record` + 非本人任教学科需 `grades.subject.other`，锁定大考禁止）。支持状态中文/英文与留空推断（有分数→正常，全空→未录入）；子项任务必须填写全部子项并自动求和，合计列仅核对；校验范围、附加分上限、未知学号、姓名不符、文件内重复；预览选择覆盖已有 / 跳过已有 / 取消导入，错误行默认取消或忽略错误行继续。
+- **学生本人导出**：新增 `/my/homework.csv`（作业名称、科目、截止日期、提交状态）与 `/my/grades.csv`（科目、成绩项、类型/分类、权重、状态、得分、附加分、科目总评/等级/排名）。仅允许学生账号按关联 `student_id` 导出本人数据，非学生账号返回 403；无数据时不显示入口且直接访问路由重定向提示。首页快捷链接与学生详情顶栏按数据是否存在显示入口。
+- **筛选保持**：作业/成绩导入导出均携带并保留当前筛选参数；导入完成或取消后返回原页面并保留筛选。公共 CSV 读取/响应辅助集中在 `services/csv_io.py`，无新依赖，全部导出带 UTF-8 BOM。

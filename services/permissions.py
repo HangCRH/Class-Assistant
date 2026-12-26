@@ -12,11 +12,10 @@ PERMISSION_CATALOG = [
     {"key": "rollcall.view", "name": "查看点名页", "group_name": "随机点名", "description": "进入点名页，看候选池、次数榜、点名历史"},
     {"key": "rollcall.use", "name": "执行点名", "group_name": "随机点名", "description": "点击抽取并写入点名记录，隐含 rollcall.view"},
 
-    {"key": "homework.view", "name": "查看作业", "group_name": "作业统计", "description": "查看作业列表、作业详情、预警名单与提交情况"},
+    {"key": "homework.view", "name": "查看作业", "group_name": "作业统计", "description": "查看作业列表、作业详情、预警名单与提交情况，并导出当前可见作业数据"},
     {"key": "homework.manage", "name": "管理作业", "group_name": "作业统计", "description": "新增、修改、删除作业，隐含 homework.view"},
     {"key": "homework.record", "name": "录入提交状态", "group_name": "作业统计", "description": "录入、修改学生作业提交状态，隐含 homework.view"},
     {"key": "homework.subject.other", "name": "操作其他科目作业", "group_name": "作业统计", "description": "新增、修改、删除其他科目的作业，或录入其他科目作业的提交状态、修改其科目"},
-    {"key": "homework.export", "name": "导出预警", "group_name": "作业统计", "description": "下载预警名单 CSV，隐含 homework.view"},
 
     {"key": "grades.view", "name": "查看成绩", "group_name": "成绩分析", "description": "查看成绩表、总评、排名、统计与等级分布"},
     {"key": "grades.manage", "name": "管理成绩项", "group_name": "成绩分析", "description": "管理本科目的成绩项、子项与等级，设置权重、分数范围与附加分上限，隐含 grades.view"},
@@ -52,7 +51,7 @@ SYSTEM_ROLE_DEFAULTS = {
     "admin": [
         "rollcall.view", "rollcall.use",
         "homework.view", "homework.manage", "homework.record",
-        "homework.subject.other", "homework.export",
+        "homework.subject.other",
         "grades.view", "grades.manage", "grades.record", "grades.exam.manage",
         "grades.subject.other",
         "class.view", "class.edit",

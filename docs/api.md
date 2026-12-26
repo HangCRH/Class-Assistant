@@ -533,7 +533,19 @@ def like_pattern(text):
 | `GET/POST /homework/<id>/edit` | 编辑作业 / 修改科目（非本人任教学科还需 `homework.subject.other`） | `homework.manage` |
 | `POST /homework/<id>/delete` | 删除作业并级联删除提交记录（需确认，非本人任教学科还需 `homework.subject.other`） | `homework.manage` |
 | `POST /homework/<id>/save` | 保存提交情况（支持 `submitted` / `late` / `missing` / `exempt`；非本人任教学科还需 `homework.subject.other`） | `homework.record` |
-| `GET /homework/export.csv` | 导出未交预警 CSV，URL 携带当前选中的作业与学生 | `homework.export` |
+| `GET /homework/export.csv` | 导出未交预警 CSV，URL 携带当前选中的作业与学生；无可见数据时重定向提示 | `homework.view` |
+| `GET /homework/export-matrix.csv` | 导出当前筛选的学生 × 作业提交汇总（参数 `assignments`、`students`、`statuses`） | `homework.view` |
+| `GET /homework/<id>/export.csv` | 导出单作业提交表（学号、姓名、分组、提交状态；参数 `students`、`statuses`，可作为导入模板） | `homework.view` |
+| `GET /homework/<id>/import` | 作业提交情况导入上传页 | `homework.record`；非本人任教学科还需 `homework.subject.other` |
+| `POST /homework/<id>/import/preview` | 上传 CSV 并生成提交情况导入预览（不写库；字段 `csv_file`） | `homework.record`；非本人任教学科还需 `homework.subject.other` |
+| `POST /homework/<id>/import/confirm` | 确认导入提交情况（`csv_text`、`existing_action` 取 `overwrite`/`skip`/`cancel`、`error_action` 取 `skip`/`cancel`） | `homework.record`；非本人任教学科还需 `homework.subject.other` |
+| `GET /my/homework.csv` | 学生本人作业记录导出（仅关联学生本人；无数据时重定向提示） | 学生账号且已关联在册学生 |
+| `GET /grades/export.csv` | 按当前成绩统计视图导出 CSV（参数 `view`、`subject`、`tasks`、`exams`、`students`、`bonus`；不跟随分页） | `grades.view` |
+| `GET /grades/edit/<task_id>/export.csv` | 导出单任务成绩表（参数 `students`；子项列带 `子项:` 前缀，有附加分时带附加分列） | `grades.view` |
+| `GET /grades/edit/<task_id>/import` | 单任务成绩导入上传页 | `grades.record`；非本人任教学科还需 `grades.subject.other`；锁定大考禁止 |
+| `POST /grades/edit/<task_id>/import/preview` | 上传 CSV 并生成成绩导入预览（不写库；字段 `csv_file`） | `grades.record`；非本人任教学科还需 `grades.subject.other`；锁定大考禁止 |
+| `POST /grades/edit/<task_id>/import/confirm` | 确认导入成绩（`csv_text`、`existing_action` 取 `overwrite`/`skip`/`cancel`、`error_action` 取 `skip`/`cancel`） | `grades.record`；非本人任教学科还需 `grades.subject.other`；锁定大考禁止 |
+| `GET /my/grades.csv` | 学生本人成绩汇总导出（仅关联学生本人；无数据时重定向提示） | 学生账号且已关联在册学生 |
 | `GET/POST /grades/exams` | 成绩项设置页 / 新增普通成绩任务（按当前科目；非本人任教学科还需 `grades.subject.other`） | `grades.manage` |
 | `POST /grades/items/<id>/edit` | 编辑普通成绩任务（名称 / 分类标签 / 权重 / 分数范围 / 附加分；大考任务不可用） | `grades.manage` |
 | `POST /grades/items/<id>/delete` | 删除普通成绩任务并级联删除成绩（大考任务不可用） | `grades.manage` |
@@ -592,7 +604,13 @@ def like_pattern(text):
 | `GET /grades/edit/<task_id>` | `students`、`page` | 多选学生分页；缺省全选，显式空值表示不选 |
 | `GET /homework` | 多选作业 / 学生、状态多选、`page` | 查询参数携带当前多选范围与状态，用于刷新与后退保持 |
 | `GET /homework/<id>` | 多选学生、状态多选、`page` | 作业详情绑定单个作业，通过作业选择器切换到其他 `/homework/<id>` |
-| `GET /homework/export.csv` | 多选作业 / 学生 | URL 携带当前选中范围，CSV 内容与文件名仍包含班级信息 |
+| `GET /homework/export.csv` | `assignments`、`students` | 导出预警名单；URL 携带当前选中范围，CSV 内容与文件名仍包含班级信息 |
+| `GET /homework/export-matrix.csv` | `assignments`、`students`、`statuses` | 导出当前筛选的作业提交汇总；无数据时重定向并提示 |
+| `GET /homework/<id>/export.csv` | `students`、`statuses` | 导出单作业提交表；可作为导入模板，无可见行时不生成文件 |
+| `GET /homework/<id>/import` | `students`、`statuses` | 导入页返回链接保留筛选；确认后重定向回详情并保留筛选 |
+| `GET /grades/export.csv` | `view`、`subject`、`tasks`、`exams`、`students`、`bonus` | 按当前统计视图导出；忽略 `page`，导出当前筛选下全部匹配记录 |
+| `GET /grades/edit/<task_id>/export.csv` | `students` | 导出单任务成绩表；无可见学生时不生成文件 |
+| `GET /my/homework.csv` / `GET /my/grades.csv` | — | 学生本人导出，仅包含关联学生本人数据 |
 | `GET /students/export.csv` | `columns`、`q`、`group`/`s_group`、`s_status`、`export_submit` | 导出当前筛选学生；公开列（学号/姓名/分组）任意登录账号可用，必点系数/状态需学生管理权限；`columns` 为空且带 `export_submit=1` 时提示至少选择一列 |
 
 作业列表仍按文本 `subject` 返回科目标签（历史空值显示「未分科」）；成绩模块已改为科目实体 + 成绩任务（`grade_items`）+ 大考（`exams` / `exam_subjects`）+ 成绩条目（`grade_entries` / `grade_subentries`），单科总评按任务百分制折算后加权，全科汇总按学科等权合成。

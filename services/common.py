@@ -1,6 +1,11 @@
 from datetime import datetime
 
-from flask import jsonify
+from flask import jsonify, url_for
+
+
+def url_with_params(endpoint, params):
+    clean = {key: value for key, value in params.items() if value is not None}
+    return url_for(endpoint, **clean)
 
 
 def now_text():

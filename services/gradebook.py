@@ -1,3 +1,5 @@
+import csv
+import io
 import math
 
 from services import settings as settings_service
@@ -19,6 +21,25 @@ STATUS_LABELS = {
     "absent": "缺考",
     "not_applicable": "不适用",
     "unset": "未录入",
+}
+STATUS_ALIASES = {
+    "normal": "normal",
+    "正常": "normal",
+    "absent": "absent",
+    "缺考": "absent",
+    "not_applicable": "not_applicable",
+    "notapplicable": "not_applicable",
+    "不适用": "not_applicable",
+    "unset": "unset",
+    "未录入": "unset",
+}
+IMPORT_COLUMN_ALIASES = {
+    "student_no": {"学号", "学生学号", "编号", "student_no", "studentno", "no"},
+    "name": {"姓名", "学生姓名", "名字", "name"},
+    "status": {"状态", "成绩状态", "status"},
+    "score": {"分数", "成绩", "得分", "score"},
+    "bonus": {"附加分", "加分", "bonus"},
+    "total": {"合计", "总分", "total"},
 }
 
 
@@ -1885,6 +1906,477 @@ def class_average_text(conn):
     )
     summary = view.get("summary") or {}
     return summary.get("average_text", "—")
+
+
+def _csv_num(value):
+    if value is None:
+        return ""
+    return "%g" % float(value)
+
+
+def _parse_csv_number(raw, label):
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None, "%s必须是数字" % label
+    if not math.isfinite(value):
+        return None, "%s必须是数字" % label
+    return value, None
+
+
+def _entry_display_text(task, entry):
+    if entry is None:
+        return "未录入"
+    status = entry.get("status") or "unset"
+    if status != "normal":
+        return STATUS_LABELS.get(status, "未录入")
+    if task["subitems"]:
+        parts = []
+        for sub in task["subitems"]:
+            value = (entry.get("sub_scores") or {}).get(sub["id"])
+            parts.append("%s=%s" % (sub["name"], _csv_num(value) or "空"))
+        text = "；".join(parts) + "（合计 %s）" % (_csv_num(entry.get("score")) or "空")
+    else:
+        text = "分数 %s" % (_csv_num(entry.get("score")) or "空")
+    bonus = float(entry.get("bonus") or 0.0)
+    if float(task.get("bonus_max") or 0.0) > 0 and bonus > 0:
+        text += "，附加 %s" % _csv_num(bonus)
+    return text
+
+
+def get_task_export_data(conn, task_id, student_ids=None):
+    task = get_grade_item(conn, task_id)
+    if task is None:
+        return None
+    students = _active_students(conn, student_ids)
+    student_id_list = [student["id"] for student in students]
+    entries = get_task_entries(conn, task_id, student_id_list) if student_id_list else {}
+    headers = ["学号", "姓名", "状态"]
+    if task["subitems"]:
+        headers.extend("子项:%s" % sub["name"] for sub in task["subitems"])
+        headers.append("合计")
+    else:
+        headers.append("分数")
+    has_bonus = float(task["bonus_max"] or 0.0) > 0
+    if has_bonus:
+        headers.append("附加分")
+    rows = []
+    for student in students:
+        entry = entries.get(student["id"])
+        status = entry["status"] if entry is not None else "unset"
+        if status not in ENTRY_STATUSES:
+            status = "unset"
+        status_label = "" if status == "unset" else STATUS_LABELS[status]
+        row = [student["student_no"], student["name"], status_label]
+        if status == "normal":
+            if task["subitems"]:
+                for sub in task["subitems"]:
+                    row.append(_csv_num((entry.get("sub_scores") or {}).get(sub["id"])))
+                row.append(_csv_num(entry.get("score")))
+            else:
+                row.append(_csv_num(entry.get("score")))
+            if has_bonus:
+                bonus = float(entry.get("bonus") or 0.0)
+                row.append(_csv_num(bonus) if bonus > 0 else "")
+        else:
+            blanks = len(task["subitems"]) + 1 if task["subitems"] else 1
+            row.extend([""] * blanks)
+            if has_bonus:
+                row.append("")
+        rows.append(row)
+    return {"task": task, "headers": headers, "rows": rows}
+
+
+def _parse_grade_header(cells, task):
+    header_map = {}
+    subitem_map = {}
+    for index, cell in enumerate(cells):
+        raw = cell.strip()
+        lowered = raw.lower()
+        matched_fixed = False
+        for key, aliases in IMPORT_COLUMN_ALIASES.items():
+            if lowered in aliases or lowered == key:
+                header_map.setdefault(key, index)
+                matched_fixed = True
+                break
+        if matched_fixed:
+            continue
+        sub_name = raw
+        for prefix in ("子项:", "子项：", "[子项]", "子项"):
+            if raw.startswith(prefix):
+                sub_name = raw[len(prefix):].strip()
+                break
+        for sub in task["subitems"]:
+            if sub_name == sub["name"].strip() or sub_name.lower() == sub["name"].strip().lower():
+                subitem_map.setdefault(sub["id"], index)
+                break
+    return header_map, subitem_map
+
+
+def _entry_signature(status, score, bonus, sub_scores, subitem_ids):
+    sub_values = []
+    for sub_id in subitem_ids:
+        value = (sub_scores or {}).get(sub_id)
+        sub_values.append((sub_id, round(float(value), 6) if value is not None else None))
+    return (
+        status,
+        round(float(score), 6) if score is not None else None,
+        round(float(bonus or 0.0), 6),
+        tuple(sorted(sub_values)),
+    )
+
+
+def prepare_grade_import(conn, task_id, text):
+    task = get_grade_item(conn, task_id)
+    if task is None:
+        return None, "任务不存在"
+    text = text or ""
+    if text.startswith("\ufeff"):
+        text = text.lstrip("\ufeff")
+    if not text.strip():
+        return None, "CSV 文件为空"
+    reader = csv.reader(io.StringIO(text))
+    rows = []
+    for row in reader:
+        cells = [("" if cell is None else str(cell)).strip() for cell in row]
+        if any(cell != "" for cell in cells):
+            rows.append((reader.line_num, cells))
+    if not rows:
+        return None, "CSV 文件为空"
+    _first_line, first_cells = rows[0]
+    header_map, subitem_map = _parse_grade_header(first_cells, task)
+    if "student_no" not in header_map:
+        return None, "表头必须包含「学号」列"
+    if task["subitems"]:
+        if "score" in header_map:
+            return None, "该任务按子项录入，请使用子项列，不要使用「分数」列"
+        missing_subitems = [
+            sub["name"] for sub in task["subitems"] if sub["id"] not in subitem_map
+        ]
+        if missing_subitems:
+            return None, "表头缺少子项列：%s" % "、".join(missing_subitems)
+    elif "score" not in header_map:
+        return None, "表头缺少「分数」列"
+    data_rows = rows[1:]
+    if not data_rows:
+        return None, "CSV 中没有成绩数据"
+
+    students = {}
+    for row in conn.execute(
+        "SELECT id, student_no, name, active FROM students ORDER BY id ASC"
+    ).fetchall():
+        students[row["student_no"]] = dict(row)
+    existing_entries = get_task_entries(conn, task_id)
+    subitem_ids = [sub["id"] for sub in task["subitems"]]
+    seen_in_file = {}
+    entries = []
+
+    def cell_value(cells, key):
+        index = header_map.get(key)
+        if index is None or index >= len(cells):
+            return ""
+        return cells[index]
+
+    for line_no, cells in data_rows:
+        student_no = cell_value(cells, "student_no")
+        name = cell_value(cells, "name")
+        raw_status = cell_value(cells, "status")
+        raw_bonus = cell_value(cells, "bonus") if "bonus" in header_map else ""
+        raw_score = cell_value(cells, "score") if not task["subitems"] else ""
+        raw_sub_values = {}
+        for sub in task["subitems"]:
+            index = subitem_map.get(sub["id"])
+            raw_sub_values[sub["id"]] = cells[index] if index is not None and index < len(cells) else ""
+        has_any_value = bool(
+            raw_score.strip()
+            or raw_bonus.strip()
+            or any(value.strip() for value in raw_sub_values.values())
+        )
+        errors = []
+        student = None
+        if not student_no:
+            errors.append("学号不能为空")
+        else:
+            student = students.get(student_no)
+            if student is None:
+                errors.append("学号不存在")
+            elif not student["active"]:
+                errors.append("学生已移出，不能导入")
+            elif name and name != student["name"]:
+                errors.append("姓名与学号不匹配（当前为「%s」）" % student["name"])
+        if raw_status.strip():
+            status = STATUS_ALIASES.get(raw_status.strip().lower())
+            if status is None:
+                errors.append("成绩状态无效（应为：正常、缺考、不适用、未录入）")
+                status = "unset"
+        elif has_any_value:
+            status = "normal"
+        else:
+            status = "unset"
+
+        score = None
+        bonus = 0.0
+        sub_scores = {}
+        if status in ("absent", "not_applicable", "unset"):
+            if has_any_value:
+                errors.append(
+                    "状态为「%s」时不要填写分数或附加分" % STATUS_LABELS[status]
+                )
+        elif status == "normal":
+            if task["subitems"]:
+                for sub in task["subitems"]:
+                    raw_value = raw_sub_values.get(sub["id"], "")
+                    if raw_value == "":
+                        errors.append("请填写子项「%s」" % sub["name"])
+                        continue
+                    value, error = _parse_csv_number(raw_value, "子项「%s」分数" % sub["name"])
+                    if error:
+                        errors.append(error)
+                        continue
+                    min_score = float(sub["min_score"])
+                    max_score = float(sub["max_score"])
+                    if value < min_score or value > max_score:
+                        errors.append(
+                            "子项「%s」分数必须在 %g 到 %g 之间"
+                            % (sub["name"], min_score, max_score)
+                        )
+                        continue
+                    sub_scores[sub["id"]] = value
+                if len(sub_scores) == len(task["subitems"]):
+                    score = sum(sub_scores.values())
+            else:
+                if raw_score.strip() == "":
+                    errors.append("状态为「正常」时必须填写分数")
+                else:
+                    value, error = _parse_csv_number(raw_score, "分数")
+                    if error:
+                        errors.append(error)
+                    else:
+                        min_score = float(task["min_score"])
+                        max_score = float(task["max_score"])
+                        if value < min_score or value > max_score:
+                            errors.append(
+                                "分数必须在 %g 到 %g 之间" % (min_score, max_score)
+                            )
+                        else:
+                            score = value
+            if raw_bonus.strip() != "":
+                if float(task["bonus_max"] or 0.0) <= 0:
+                    errors.append("该任务未开启附加分")
+                else:
+                    value, error = _parse_csv_number(raw_bonus, "附加分")
+                    if error:
+                        errors.append(error)
+                    else:
+                        bonus_max = float(task["bonus_max"])
+                        if value < 0 or value > bonus_max:
+                            errors.append("附加分必须在 0 到 %g 之间" % bonus_max)
+                        else:
+                            bonus = value
+
+        entry = {
+            "line_no": line_no,
+            "student_id": student["id"] if student is not None else None,
+            "student_no": student_no,
+            "name": name or (student["name"] if student is not None else ""),
+            "status": status,
+            "status_label": STATUS_LABELS.get(status, ""),
+            "score": score,
+            "bonus": bonus,
+            "sub_scores": sub_scores,
+            "has_record": False,
+            "kind": "error",
+            "message": "",
+            "change_text": "",
+            "summary_text": "",
+        }
+        if errors:
+            entry["message"] = "；".join(errors)
+            entries.append(entry)
+            continue
+        if student_no in seen_in_file:
+            entry["message"] = "文件内学号重复（首次出现在第 %d 行）" % seen_in_file[student_no]
+            entries.append(entry)
+            continue
+        seen_in_file[student_no] = line_no
+        existing = existing_entries.get(student["id"])
+        entry["has_record"] = existing is not None
+        entry["summary_text"] = _entry_display_text(task, entry)
+        old_text = _entry_display_text(task, existing) if existing is not None else "未录入"
+        old_signature = _entry_signature(
+            existing["status"] if existing is not None else "unset",
+            existing["score"] if existing is not None else None,
+            existing["bonus"] if existing is not None else 0.0,
+            existing["sub_scores"] if existing is not None else {},
+            subitem_ids,
+        )
+        new_signature = _entry_signature(
+            status, score, bonus, sub_scores, subitem_ids
+        )
+        if old_signature == new_signature:
+            entry["kind"] = "same"
+            entry["change_text"] = "无变化（%s）" % entry["summary_text"]
+        else:
+            entry["kind"] = "change"
+            entry["change_text"] = "%s → %s" % (old_text, entry["summary_text"])
+        entries.append(entry)
+    result = {
+        "entries": entries,
+        "total": len(entries),
+        "change_count": sum(1 for entry in entries if entry["kind"] == "change"),
+        "same_count": sum(1 for entry in entries if entry["kind"] == "same"),
+        "error_count": sum(1 for entry in entries if entry["kind"] == "error"),
+        "existing_count": sum(
+            1 for entry in entries if entry["kind"] != "error" and entry["has_record"]
+        ),
+    }
+    return result, None
+
+
+def import_grade_entries(
+    conn,
+    task_id,
+    entries,
+    existing_action="overwrite",
+    error_action="skip",
+):
+    if existing_action not in ("overwrite", "skip", "cancel"):
+        return False, "已有成绩处理方式无效"
+    if error_action not in ("skip", "cancel"):
+        return False, "错误行处理方式无效"
+    if existing_action == "cancel" or error_action == "cancel":
+        return True, "已取消导入，未写入任何成绩"
+    task = get_grade_item(conn, task_id)
+    if task is None:
+        return False, "任务不存在"
+    if task["exam_id"] is not None and task.get("exam_status") == "locked":
+        return False, "该大考已锁定，不能修改成绩"
+    updated = 0
+    skipped_existing = 0
+    skipped_same = 0
+    skipped_errors = 0
+    try:
+        for entry in entries:
+            if entry["kind"] == "error":
+                skipped_errors += 1
+                continue
+            if entry["kind"] == "same":
+                skipped_same += 1
+                continue
+            if existing_action == "skip" and entry["has_record"]:
+                skipped_existing += 1
+                continue
+            active = conn.execute(
+                "SELECT 1 FROM students WHERE id = ? AND active = 1",
+                (entry["student_id"],),
+            ).fetchone()
+            if active is None:
+                skipped_errors += 1
+                continue
+            student_id = entry["student_id"]
+            if entry["status"] == "unset":
+                conn.execute(
+                    "DELETE FROM grade_entries WHERE grade_item_id = ? AND student_id = ?",
+                    (task_id, student_id),
+                )
+                conn.execute(
+                    "DELETE FROM grade_subentries WHERE student_id = ? AND subitem_id IN "
+                    "(SELECT id FROM grade_items WHERE parent_id = ?)",
+                    (student_id, task_id),
+                )
+                updated += 1
+                continue
+            conn.execute(
+                "INSERT INTO grade_entries "
+                "(grade_item_id, student_id, score, bonus, status, note, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, '', ?) "
+                "ON CONFLICT(grade_item_id, student_id) DO UPDATE SET "
+                "score = excluded.score, bonus = excluded.bonus, "
+                "status = excluded.status, updated_at = excluded.updated_at",
+                (
+                    task_id,
+                    student_id,
+                    entry["score"],
+                    entry["bonus"],
+                    entry["status"],
+                    now_text(),
+                ),
+            )
+            conn.execute(
+                "DELETE FROM grade_subentries WHERE student_id = ? AND subitem_id IN "
+                "(SELECT id FROM grade_items WHERE parent_id = ?)",
+                (student_id, task_id),
+            )
+            if entry["status"] == "normal" and entry["sub_scores"]:
+                for sub_id, value in entry["sub_scores"].items():
+                    conn.execute(
+                        "INSERT INTO grade_subentries (subitem_id, student_id, score) "
+                        "VALUES (?, ?, ?)",
+                        (sub_id, student_id, value),
+                    )
+            updated += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    parts = []
+    if updated:
+        parts.append("写入 %d 条" % updated)
+    if skipped_existing:
+        parts.append("跳过已有 %d 条" % skipped_existing)
+    if skipped_same:
+        parts.append("跳过无变化 %d 条" % skipped_same)
+    if skipped_errors:
+        parts.append("跳过错误 %d 行" % skipped_errors)
+    if not parts:
+        return True, "没有导入任何成绩"
+    return True, "导入完成：" + "，".join(parts)
+
+
+def student_grade_export_data(conn, student_id):
+    summary = get_student_grade_summary(conn, student_id)
+    headers = [
+        "科目",
+        "成绩项",
+        "类型/分类",
+        "权重",
+        "状态",
+        "得分",
+        "附加分",
+        "科目总评",
+        "科目等级",
+        "科目排名",
+    ]
+    rows = []
+    for subject in summary["subjects"]:
+        for item in subject["items"]:
+            status = item.get("status") or "unset"
+            if status == "normal":
+                score_text = _csv_num(item.get("score"))
+                bonus_text = (
+                    _csv_num(item.get("bonus"))
+                    if float(item.get("bonus") or 0.0) > 0
+                    else ""
+                )
+            else:
+                score_text = ""
+                bonus_text = ""
+            categories = [value for value in (item.get("exam_name"), item.get("tag")) if value]
+            rows.append(
+                [
+                    subject["subject"],
+                    item.get("name", ""),
+                    " · ".join(categories),
+                    "%g%%" % (float(item.get("weight") or 0.0) * 100),
+                    item.get("status_label") or STATUS_LABELS.get(status, ""),
+                    score_text,
+                    bonus_text,
+                    subject.get("total_text", "—"),
+                    subject.get("level", "—"),
+                    subject.get("rank_text", "—"),
+                ]
+            )
+    return {"headers": headers, "rows": rows, "has_data": bool(rows)}
 
 
 def get_student_grade_summary(conn, student_id, include_bonus=None):

@@ -15,6 +15,16 @@
       <h2>基础信息</h2>
       <p><span>状态 在册</span></p>
     </div>
+    {% if own_student and ((homework_data and homework_data.total > 0) or (grades_data and grades_data.has_exams)) %}
+    <div class="card-actions">
+      {% if homework_data and homework_data.total > 0 %}
+      <a class="btn" href="{{ url_for('my_homework_export') }}">导出我的作业</a>
+      {% endif %}
+      {% if grades_data and grades_data.has_exams %}
+      <a class="btn" href="{{ url_for('my_grades_export') }}">导出我的成绩</a>
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
   <div class="info-grid">
     <div class="info-item"><span class="info-label">姓名</span><span class="info-value">{{ student.name }}</span></div>

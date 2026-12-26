@@ -59,6 +59,13 @@
 </div>
 <script type="application/json" id="gradesFilterData">{{ filter_data|tojson }}</script>
 
+{% if export_url %}
+<div class="toolbar toolbar-between" style="margin-bottom: 12px;">
+  <span class="muted">导出范围跟随当前筛选，不跟随分页</span>
+  <a class="btn" href="{{ export_url }}">导出统计表</a>
+</div>
+{% endif %}
+
 {% if view == 'subject' %}
   {% if not current_subject %}
   <div class="empty">还没有科目，请先到成绩项设置中添加科目</div>
