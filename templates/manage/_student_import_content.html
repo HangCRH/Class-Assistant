@@ -11,9 +11,16 @@
   </div>
 
   {% if not preview %}
+  <div class="notice">
+    <b>CSV 是什么？</b>CSV 是用逗号分隔的纯文本表格文件，可以用 <b>Microsoft Office Excel / WPS 表格 / 记事本</b> 打开和编辑。<br>
+    <b>怎么编辑：</b>在 Excel 或 WPS 中填好表格后，选择「另存为 → CSV（逗号分隔）」，按提示保存即可（CSV 只有一个工作表，多 sheet 时请保存需要的那一页）；不要直接把 <b>.xlsx</b> 文件传上来。<br>
+    <b>填写要求：</b>第一行写表头「学号,姓名,分组,必点系数」；「学号」「姓名」必填，「分组」「必点系数」可选（必点系数留空默认 1.0，范围 0.1–10）；不要把多列挤进一个单元格，也不要使用合并单元格。<br>
+    <b>编码：</b>推荐 UTF-8（带 BOM）或 GBK/ANSI，系统会自动尝试识别；若中文乱码，请在 Excel/WPS 中另存为 UTF-8 的 CSV 后重试。<br>
+    <b>已有表格格式混乱？</b>可以把表格内容（例如从班级群/教务系统复制的名单）发给 AI，让 AI 按「学号,姓名,分组,必点系数」整理成 CSV 后再上传；或者直接点右上角「下载 CSV 模板」填写。
+  </div>
   <p class="muted card-note">
     文件要求：<b>.csv</b> 格式，UTF-8 或 GBK 编码；表头包含「学号」「姓名」（必需），可选「分组」「必点系数」；
-    必点系数留空默认 1.0，范围 0.1–10。预览会列出可新增、重复学号与错误行，确认后才写入。
+    预览会列出可新增、重复学号与错误行，确认后才写入。
   </p>
   <form method="post" action="{{ url_for('manage_student_import_preview') }}" enctype="multipart/form-data" class="form-grid">
     {{ csrf_field() }}
