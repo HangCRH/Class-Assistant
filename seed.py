@@ -46,15 +46,9 @@ DEFAULT_GRADE_LEVELS = (
     ("不及格", 0.0),
 )
 
-SURNAMES = [
-    "赵", "钱", "孙", "李", "周", "吴", "郑", "王", "冯", "陈",
-    "褚", "卫", "蒋", "沈", "韩", "杨", "朱", "秦", "尤", "许",
-]
-GIVEN_CHARS = [
-    "思", "远", "雨", "桐", "嘉", "怡", "梓", "萱", "浩", "然",
-    "欣", "怡", "宇", "航", "诗", "涵", "明", "轩", "可", "欣",
-    "子", "涵", "俊", "杰", "静", "雅", "文", "博", "一", "诺",
-]
+DEMO_SURNAMES = ["陈", "林", "周", "吴", "郑", "王", "冯", "许", "何", "高"]
+DEMO_GIVEN_NAMES = ["一诺", "思远", "雨桐", "嘉怡"]
+DEMO_WEIGHT_CYCLE = (1.0, 1.0, 1.5, 0.8, 1.2)
 GROUPS = ["第一组", "第二组", "第三组", "第四组", "第五组"]
 
 
@@ -121,28 +115,30 @@ def init_system_data(conn):
     conn.commit()
 
 
-def _generate_names(rng, count):
-    names = []
-    seen = set()
-    while len(names) < count:
-        name = rng.choice(SURNAMES) + "".join(rng.choice(GIVEN_CHARS) for _ in range(2))
-        if name not in seen:
-            seen.add(name)
-            names.append(name)
-    return names
+def build_demo_students():
+    students = []
+    for index in range(1, 41):
+        surname = DEMO_SURNAMES[(index - 1) // 4]
+        given = DEMO_GIVEN_NAMES[(index - 1) % 4]
+        students.append(
+            (
+                str(25000 + index),
+                surname + given,
+                GROUPS[(index - 1) // 8],
+                DEMO_WEIGHT_CYCLE[(index - 1) % 5],
+            )
+        )
+    return students
 
 
 def seed_demo(conn):
     rng = random.Random(20261220)
     today = datetime.now().date()
 
-    names = _generate_names(rng, 40)
-    for index, name in enumerate(names, start=1):
-        group_name = GROUPS[(index - 1) // 8]
-        weight_mult = 1.5 if index in (5, 18, 33) else 1.0
+    for student_no, name, group_name, weight_mult in build_demo_students():
         conn.execute(
             "INSERT INTO students (student_no, name, group_name, weight_mult, active) VALUES (?, ?, ?, ?, 1)",
-            (str(24000 + index), name, group_name, weight_mult),
+            (student_no, name, group_name, weight_mult),
         )
 
     roles = {

@@ -159,7 +159,7 @@
 - `/api/accounts` 增加可选筛选参数 `type`、`active`、`q`（按用户名搜索），响应返回 `is_self` 与 `counts` 供 chip 显示数量（已同步到 `api.md` 5.2）；账号不再存储显示姓名，学生账号展示关联学生姓名，教师账号展示用户名。
 - 导出 CSV：列顺序为学号、姓名、分组、连续未交次数；文件名 `homework-warnings.csv`，带 UTF-8 BOM。
 - 权限页「恢复默认」按钮放在角色权限页头部，仅超级管理员且有 `role.grant` 权限时显示。
-- `seed.py`：随机种子固定为 `20261220`；40 名学生、5 个分组、3 个成绩项、5 次作业、80 条点名记录；演示账号 `admin / admin123`（超级管理员）、`teacher / teacher123`（管理员）、`visitor / visitor123`（普通用户）。
+- `seed.py`：随机种子固定为 `20261220`；40 名学生（`25001–25040` 固定假名单，与 `demo/csv/students-import.csv` 一致）、5 个分组、3 个成绩项、5 次作业、80 条点名记录；演示账号 `admin / admin123`（超级管理员）、`teacher / teacher123`（管理员）、`visitor / visitor123`（普通用户）。
 - `demo/index.html` 仍包含旧导航文案，仅作视觉参考，不是最终结构。
 - 额外拆分出的实现文件：`services/accounts.py`（账号与可见范围/防提权操作、学生账号关联校验）、`services/settings.py`（settings 键值与系统信息）、`services/common.py`（时间与 JSON 辅助）；页面片段模板位于 `templates/manage/_*.html`，由 `manage.js` 局部替换。
 - 学生账号已开放登录：必须关联在册学生且只能分配 `user` 角色；首页走学生个人视图，`/students/<本人 id>` 自动显示本人点名 / 作业 / 成绩区块；后端默认站点标题常量为 `ClassMate 班级助手`，浏览器标签页标题与每页条数由前端 `localStorage`（`classmate-site-title` / `classmate-page-size`）通过 `static/js/personalize-init.js` 应用；班级信息四项通过 context processor 注入 `class_info`，用于首页副标题/备注、标题和作业预警 CSV 导出。

@@ -892,7 +892,7 @@ python app.py --database demo.db    # 使用演示数据库启动
 
 - `seed.py --demo` 默认拒绝覆盖已存在的目标文件，需要覆盖时加 `--force`；
 - 不带 `--demo` 运行 `seed.py` 不会生成数据；
-- 演示数据为随机生成的假姓名、假学号与假成绩。
+- 演示数据使用 `25001–25040` 固定假名单（与 `demo/csv/students-import.csv` 一致）与生成的假成绩。
 
 ### 12.5 重置数据与代码检查
 
