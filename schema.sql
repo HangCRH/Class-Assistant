@@ -40,12 +40,25 @@ CREATE TABLE IF NOT EXISTS accounts (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT    NOT NULL UNIQUE,
     password_hash TEXT    NOT NULL,
+    display_name  TEXT    NOT NULL DEFAULT '',
     type          TEXT    NOT NULL CHECK (type IN ('teacher', 'student')),
     role_id       INTEGER NOT NULL REFERENCES roles(id),
     subject       TEXT    NOT NULL DEFAULT '',
     student_id    INTEGER REFERENCES students(id) ON DELETE CASCADE,
     active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     created_at    TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    token        TEXT    NOT NULL UNIQUE,
+    account_id   INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at   TEXT    NOT NULL,
+    last_seen_at TEXT    NOT NULL,
+    expires_at   TEXT,
+    ip           TEXT    NOT NULL DEFAULT '',
+    user_agent   TEXT    NOT NULL DEFAULT '',
+    device_label TEXT    NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS call_records (
@@ -150,6 +163,10 @@ CREATE TABLE IF NOT EXISTS settings (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_student_id ON accounts(student_id)
     WHERE student_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_account ON user_sessions(account_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_token ON user_sessions(token);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
 
 CREATE INDEX IF NOT EXISTS idx_call_records_student ON call_records(student_id);
 CREATE INDEX IF NOT EXISTS idx_call_records_called_at ON call_records(called_at);

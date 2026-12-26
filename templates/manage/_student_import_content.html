@@ -1,0 +1,114 @@
+<section class="card">
+  <div class="card-head">
+    <div>
+      <a class="link" href="{{ url_for('manage_class') }}#students">← 返回学生管理</a>
+      <h2>{% if preview %}导入预览{% else %}导入学生{% endif %}</h2>
+      <p><span>上传 CSV 文件，先预览确认再写入；不安装任何额外依赖</span></p>
+    </div>
+    <div class="card-actions">
+      <a class="btn" href="{{ url_for('manage_student_import_template') }}">下载 CSV 模板</a>
+    </div>
+  </div>
+
+  {% if not preview %}
+  <p class="muted card-note">
+    文件要求：<b>.csv</b> 格式，UTF-8 或 GBK 编码；表头包含「学号」「姓名」（必需），可选「分组」「必点系数」；
+    必点系数留空默认 1.0，范围 0.1–10。预览会列出可新增、重复学号与错误行，确认后才写入。
+  </p>
+  <form method="post" action="{{ url_for('manage_student_import_preview') }}" enctype="multipart/form-data" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row form-row-wide">
+      <label for="csv_file">选择 CSV 文件</label>
+      <input id="csv_file" name="csv_file" type="file" accept=".csv,text/csv" required>
+    </div>
+    <div class="form-actions form-row-wide">
+      <a class="btn" href="{{ url_for('manage_class') }}#students">取消</a>
+      <button type="submit" class="btn btn-primary">解析并预览</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="muted card-note">已解析文件：{{ filename or "CSV 文件" }}</p>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">总行数</span><span class="info-value">{{ preview.total }}</span></div>
+    <div class="info-item"><span class="info-label">可新增</span><span class="info-value">{{ preview.add_count }}</span></div>
+    <div class="info-item"><span class="info-label">重复学号</span><span class="info-value">{{ preview.duplicate_count }}</span></div>
+    <div class="info-item"><span class="info-label">错误行</span><span class="info-value">{{ preview.error_count }}</span></div>
+  </div>
+
+  {% if preview.error_count > 0 %}
+  <div class="notice warning">有 {{ preview.error_count }} 行存在错误（冲突或字段不合法），请查看下方明细；确认导入时请选择如何处理错误行。</div>
+  {% endif %}
+  {% if preview.duplicate_count > 0 %}
+  <div class="notice warning">有 {{ preview.duplicate_count }} 行学号已存在（含已移出学生），请选择忽略重复、替换已有或取消导入。</div>
+  {% endif %}
+
+  <div class="table-wrap section-gap">
+    <table class="table">
+      <thead>
+        <tr><th>行号</th><th>学号</th><th>姓名</th><th>分组</th><th>必点系数</th><th>状态 / 提示</th></tr>
+      </thead>
+      <tbody>
+        {% for entry in preview.entries %}
+        <tr>
+          <td>{{ entry.line_no }}</td>
+          <td>{{ entry.student_no or "—" }}</td>
+          <td>{{ entry.name or "—" }}</td>
+          <td>{{ entry.group_name or "—" }}</td>
+          <td>{{ entry.weight_text }}</td>
+          <td>
+            {% if entry.kind == "add" %}
+            <span class="tag success">可新增</span>
+            {% elif entry.kind == "duplicate" %}
+            <span class="tag warning">重复</span> {{ entry.message }}
+            {% else %}
+            <span class="tag danger">错误</span> {{ entry.message }}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <form method="post" action="{{ url_for('manage_student_import_confirm') }}" class="form-grid section-gap">
+    {{ csrf_field() }}
+    <textarea name="csv_text" hidden>{{ csv_text }}</textarea>
+    {% if preview.duplicate_count > 0 %}
+    <fieldset class="form-row form-row-wide">
+      <legend>重复学号处理</legend>
+      <label class="checkbox-row">
+        <input type="radio" name="duplicate_action" value="skip" checked>
+        <span>忽略重复（保留现有学生资料，跳过这些行）</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="duplicate_action" value="replace" {% if not can("student.edit") %}disabled{% endif %}>
+        <span>替换已有学生资料（更新姓名/分组/必点系数；已移出学生恢复为在册）{% if not can("student.edit") %}（需要「编辑学生」权限）{% endif %}</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="duplicate_action" value="cancel">
+        <span>取消导入（不写入任何学生）</span>
+      </label>
+    </fieldset>
+    {% endif %}
+    {% if preview.error_count > 0 %}
+    <fieldset class="form-row form-row-wide">
+      <legend>错误行处理</legend>
+      <label class="checkbox-row">
+        <input type="radio" name="error_action" value="cancel" checked>
+        <span>取消导入（不写入任何学生）</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="radio" name="error_action" value="skip">
+        <span>忽略错误行，继续导入其他有效行</span>
+      </label>
+    </fieldset>
+    {% else %}
+    <input type="hidden" name="error_action" value="skip">
+    {% endif %}
+    <div class="form-actions form-row-wide">
+      <a class="btn" href="{{ url_for('manage_student_import') }}">重新选择文件</a>
+      <button type="submit" class="btn btn-primary">确认导入</button>
+    </div>
+  </form>
+  {% endif %}
+</section>

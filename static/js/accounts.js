@@ -54,7 +54,7 @@
       tbody.textContent = "";
       var tr = document.createElement("tr");
       var td = document.createElement("td");
-      td.colSpan = 5;
+      td.colSpan = 6;
       var box = makeEl("div", "empty");
       box.appendChild(makeEl("div", "", message));
       var retry = makeEl("button", "btn empty-retry", "重试");
@@ -111,7 +111,7 @@
       if (!items.length) {
         var tr = document.createElement("tr");
         var td = document.createElement("td");
-        td.colSpan = 5;
+        td.colSpan = 6;
         var empty = makeEl("div", "empty");
         empty.textContent =
           state.q || state.type || state.active
@@ -130,6 +130,12 @@
         link.href = "/manage/accounts/" + account.id;
         userTd.appendChild(link);
         tr.appendChild(userTd);
+
+        var nameText =
+          account.display_name ||
+          (account.type === "student" ? account.shown_name || "" : "") ||
+          "—";
+        tr.appendChild(makeEl("td", "", nameText));
 
         tr.appendChild(makeEl("td", "", account.type === "teacher" ? "老师" : "学生"));
         tr.appendChild(makeEl("td", "", account.role_name));

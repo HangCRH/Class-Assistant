@@ -2,7 +2,7 @@ from flask import g, redirect, request, session, url_for
 
 import db
 from services import accounts as accounts_service
-from services import permissions
+from services import permissions, user_sessions
 from services import settings as settings_service
 from services.common import json_error
 from services.roles import effective_role_perms
@@ -47,6 +47,7 @@ def _before_request():
     conn = db.get_db()
     g.account = None
     g.role = None
+    g.session_id = None
     g.perms = set()
     g.is_super_admin = False
     g.actor = {"id": None, "role_id": None, "perms": set(), "is_super_admin": False}
@@ -64,6 +65,13 @@ def _before_request():
         if account is None or not account["active"]:
             session.clear()
             return json_error(401, "UNAUTHORIZED", "登录已失效，请重新登录")
+        session_row = user_sessions.validate_session(
+            conn, session.get("sid"), uid
+        )
+        if session_row is None:
+            session.clear()
+            return json_error(401, "UNAUTHORIZED", "登录已失效，请重新登录")
+        g.session_id = session_row["id"]
         _load_permissions(conn, account)
         return None
 
@@ -79,7 +87,11 @@ def _before_request():
         if session.get("uid"):
             account = accounts_service.load_account(conn, session.get("uid"))
             if account is not None and account["active"]:
-                return redirect(url_for("dashboard"))
+                session_row = user_sessions.validate_session(
+                    conn, session.get("sid"), session.get("uid")
+                )
+                if session_row is not None:
+                    return redirect(url_for("dashboard"))
             session.clear()
         return None
 
@@ -96,6 +108,13 @@ def _before_request():
             return "", 401
         return redirect(url_for("login"))
 
+    session_row = user_sessions.validate_session(conn, session.get("sid"), uid)
+    if session_row is None:
+        session.clear()
+        if request.headers.get("X-Partial") == "1":
+            return "", 401
+        return redirect(url_for("login"))
+    g.session_id = session_row["id"]
     _load_permissions(conn, account)
     return None
 

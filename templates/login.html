@@ -16,7 +16,29 @@
       <label for="password">密码</label>
       <input id="password" name="password" type="password" required autocomplete="current-password">
     </div>
+    <div class="form-row">
+      <label for="session_duration">自动退出时间</label>
+      <select id="session_duration" name="session_duration">
+        <option value="permanent" {% if session_duration|default('permanent') == 'permanent' %}selected{% endif %}>永久（直到手动退出或服务器重启）</option>
+        <option value="custom" {% if session_duration == 'custom' %}selected{% endif %}>自定义时长</option>
+      </select>
+    </div>
+    <div id="sessionCustomFields" {% if session_duration != 'custom' %}hidden{% endif %}>
+      <div class="form-row">
+        <label for="duration_value">自定义时长（数值）</label>
+        <input id="duration_value" name="duration_value" type="number" min="1" step="1" value="{{ duration_value }}" placeholder="例如 3" inputmode="numeric">
+      </div>
+      <div class="form-row">
+        <label for="duration_unit">单位</label>
+        <select id="duration_unit" name="duration_unit">
+          <option value="minute" {% if duration_unit == 'minute' %}selected{% endif %}>分钟</option>
+          <option value="hour" {% if duration_unit == 'hour' or not duration_unit %}selected{% endif %}>小时</option>
+          <option value="day" {% if duration_unit == 'day' %}selected{% endif %}>天</option>
+        </select>
+      </div>
+    </div>
     <button type="submit" class="btn btn-primary btn-block">登录</button>
   </form>
 </div>
+<script src="{{ url_for('static', filename='js/login.js') }}"></script>
 {% endblock %}

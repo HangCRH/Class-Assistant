@@ -9,10 +9,11 @@ from services.roles import effective_role_perms, get_role
 
 def load_account(conn, account_id):
     return conn.execute(
-        "SELECT a.id, a.username, a.password_hash, a.type, a.role_id, a.subject, "
-        "a.student_id, a.active, a.created_at, "
+        "SELECT a.id, a.username, a.password_hash, a.display_name, a.type, a.role_id, "
+        "a.subject, a.student_id, a.active, a.created_at, "
         "r.code AS role_code, r.name AS role_name, r.is_system AS role_is_system, "
-        "COALESCE(CASE WHEN a.type = 'student' THEN s.name END, a.username) AS shown_name "
+        "COALESCE(NULLIF(TRIM(a.display_name), ''), "
+        "CASE WHEN a.type = 'student' THEN s.name END, a.username) AS shown_name "
         "FROM accounts a JOIN roles r ON r.id = a.role_id "
         "LEFT JOIN students s ON s.id = a.student_id WHERE a.id = ?",
         (account_id,),
@@ -87,10 +88,13 @@ def assignable_roles(conn, actor, account_type="teacher"):
 def list_visible_accounts(conn, actor, filters=None):
     filters = filters or {}
     rows = conn.execute(
-        "SELECT a.id, a.username, a.type, a.role_id, a.subject, a.student_id, "
-        "a.active, a.created_at, r.code AS role_code, r.name AS role_name, "
-        "r.is_system AS role_is_system "
-        "FROM accounts a JOIN roles r ON r.id = a.role_id ORDER BY a.id ASC"
+        "SELECT a.id, a.username, a.display_name, a.type, a.role_id, a.subject, "
+        "a.student_id, a.active, a.created_at, r.code AS role_code, "
+        "r.name AS role_name, r.is_system AS role_is_system, "
+        "COALESCE(NULLIF(TRIM(a.display_name), ''), "
+        "CASE WHEN a.type = 'student' THEN s.name END, a.username) AS shown_name "
+        "FROM accounts a JOIN roles r ON r.id = a.role_id "
+        "LEFT JOIN students s ON s.id = a.student_id ORDER BY a.id ASC"
     ).fetchall()
     role_rows = conn.execute("SELECT * FROM roles").fetchall()
     role_by_id = {role["id"]: role for role in role_rows}
@@ -207,17 +211,24 @@ def create_account(
     role_id,
     subject,
     student_id=None,
+    display_name="",
+    confirm_password=None,
 ):
     username = (username or "").strip()
     subject = (subject or "").strip()
+    display_name = (display_name or "").strip()
     if len(username) < 2 or len(username) > 20:
         return False, "用户名长度需为 2 到 20 个字符"
     if len(password or "") < 6:
         return False, "密码至少 6 位"
+    if confirm_password is not None and (password or "") != (confirm_password or ""):
+        return False, "两次输入的密码不一致"
     if account_type not in ("teacher", "student"):
         return False, "账号类型无效"
     if len(subject) > 50:
         return False, "科目不能超过 50 个字符"
+    if len(display_name) > 50:
+        return False, "姓名不能超过 50 个字符"
     if conn.execute(
         "SELECT 1 FROM accounts WHERE username = ?", (username,)
     ).fetchone():
@@ -244,11 +255,12 @@ def create_account(
             _ensure_subject_row(conn, subject)
         conn.execute(
             "INSERT INTO accounts "
-            "(username, password_hash, type, role_id, subject, student_id, active, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+            "(username, password_hash, display_name, type, role_id, subject, student_id, active, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
             (
                 username,
                 generate_password_hash(password),
+                display_name,
                 account_type,
                 role_id,
                 subject,
@@ -270,12 +282,19 @@ def update_profile(
     subject,
     student_id=None,
     update_student_link=False,
+    display_name=None,
 ):
     if not can_manage_account(conn, actor, target):
         return False, "不能修改该账号"
     subject = (subject or "").strip()
     if len(subject) > 50:
         return False, "科目不能超过 50 个字符"
+    if display_name is None:
+        new_display_name = (target["display_name"] or "").strip()
+    else:
+        new_display_name = display_name.strip()
+        if len(new_display_name) > 50:
+            return False, "姓名不能超过 50 个字符"
     new_student_id = target["student_id"]
     if target["type"] == "student":
         subject = ""
@@ -292,8 +311,8 @@ def update_profile(
         if target["type"] == "teacher":
             _ensure_subject_row(conn, subject)
         conn.execute(
-            "UPDATE accounts SET subject = ?, student_id = ? WHERE id = ?",
-            (subject, new_student_id, target["id"]),
+            "UPDATE accounts SET display_name = ?, subject = ?, student_id = ? WHERE id = ?",
+            (new_display_name, subject, new_student_id, target["id"]),
         )
     except sqlite3.IntegrityError as exc:
         conn.rollback()
@@ -302,17 +321,53 @@ def update_profile(
     return True, "资料已保存"
 
 
-def reset_password(conn, actor, target, password):
+def reset_password(conn, actor, target, password, confirm_password=None):
     if not can_manage_account(conn, actor, target):
         return False, "不能修改该账号"
     if len(password or "") < 6:
         return False, "密码至少 6 位"
+    if confirm_password is not None and (password or "") != (confirm_password or ""):
+        return False, "两次输入的新密码不一致"
     conn.execute(
         "UPDATE accounts SET password_hash = ? WHERE id = ?",
         (generate_password_hash(password), target["id"]),
     )
+    conn.execute("DELETE FROM user_sessions WHERE account_id = ?", (target["id"],))
     conn.commit()
-    return True, "密码已重置"
+    return True, "密码已重置，该账号的所有登录设备已退出"
+
+
+def update_display_name(conn, account_id, display_name):
+    display_name = (display_name or "").strip()
+    if len(display_name) > 50:
+        return False, "姓名不能超过 50 个字符"
+    conn.execute(
+        "UPDATE accounts SET display_name = ? WHERE id = ?",
+        (display_name, account_id),
+    )
+    conn.commit()
+    return True, "姓名已保存"
+
+
+def change_password(conn, account_id, current_password, new_password, confirm_password):
+    account = conn.execute(
+        "SELECT id, password_hash FROM accounts WHERE id = ?", (account_id,)
+    ).fetchone()
+    if account is None:
+        return False, "账号不存在"
+    if not check_password_hash(account["password_hash"], current_password or ""):
+        return False, "当前密码不正确"
+    if len(new_password or "") < 6:
+        return False, "新密码至少 6 位"
+    if (new_password or "") != (confirm_password or ""):
+        return False, "两次输入的新密码不一致"
+    conn.execute(
+        "UPDATE accounts SET password_hash = ? WHERE id = ?",
+        (generate_password_hash(new_password), account_id),
+    )
+    conn.execute("DELETE FROM user_sessions WHERE account_id = ?", (account_id,))
+    conn.commit()
+    return True, "密码已修改，请重新登录"
 
 
 def toggle_account(conn, actor, target):
@@ -327,6 +382,8 @@ def toggle_account(conn, actor, target):
         "UPDATE accounts SET active = ? WHERE id = ?",
         (new_active, target["id"]),
     )
+    if new_active == 0:
+        conn.execute("DELETE FROM user_sessions WHERE account_id = ?", (target["id"],))
     conn.commit()
     return True, "账号已停用" if new_active == 0 else "账号已启用"
 

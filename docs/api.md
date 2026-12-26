@@ -522,6 +522,11 @@ def like_pattern(text):
 | `POST /manage/class/students/add` | 添加学生 | `student.create` |
 | `POST /manage/class/students/<id>/delete` | 移出学生（软删除） | `student.delete` |
 | `POST /manage/class/students/<id>/edit` | 编辑学生 / 必点系数 | `student.edit` |
+| `GET /manage/class/students/import` | 学生导入上传页（CSV 文件） | `student.create` |
+| `POST /manage/class/students/import/preview` | 上传 CSV 并生成导入预览（不写库；列出可新增/重复/错误行） | `student.create` |
+| `POST /manage/class/students/import/confirm` | 确认导入；`duplicate_action` 取 `skip` / `replace` / `cancel`，`error_action` 取 `skip` / `cancel`；`replace` 还需 `student.edit` 且会恢复已移出学生 | `student.create`（替换还需 `student.edit`） |
+| `GET /manage/class/students/import/template.csv` | 下载导入模板 CSV（UTF-8 BOM） | `student.create` |
+| `GET /students/export.csv` | 导出学生名单 CSV（浏览器下载）；`columns` 可选 `student_no`、`name`、`group_name`、`weight_mult`、`status`；`weight_mult`/`status` 需 `can_access_class`，否则公开列可用；支持 `group`/`s_group`、`q`、`s_status`（无权限时强制只在册） | 已登录（受保护列需班级/学生管理权限） |
 | `POST /manage/class/info` | 保存班级信息 | `class.edit` |
 | `POST /manage/class/teachers/<id>/edit` | 编辑教师资料（姓名 / 科目） | `account.edit` |
 | `GET/POST /homework/add` | 添加作业（非本人任教学科还需 `homework.subject.other`） | `homework.manage` |
@@ -545,8 +550,15 @@ def like_pattern(text):
 | `POST /grades/levels/<id>/delete` | 删除等级（全局至少保留一个；科目覆盖删空后继承全局） | `grades.manage` |
 | `GET /grades/edit` | 任务列表（当前科目；大考任务按大考分组、普通任务按分类标签分组，大考需已发布） | `grades.record` |
 | `GET/POST /grades/edit/<task_id>` | 单任务录入 / 保存（查询参数 `students`、`page`；保存提交 `status_<student_id>`、`score_*`、`bonus_*`、`sub_<student_id>_<subitem_id>`；大考锁定只读） | `grades.record`；非本人任教学科还需 `grades.subject.other` |
-| `GET/POST /manage/accounts/add` | 添加账号 | `account.create` |
-| `POST /manage/accounts/<id>/reset` | 重置密码 | `account.edit` |
+| `GET/POST /login` | 登录（POST 字段 `username`、`password`、`session_duration`（`permanent` / `custom`）、`duration_value`、`duration_unit`（`minute` / `hour` / `day`））；服务端创建 `user_sessions` 会话记录 | 公开（已登录且会话有效时跳转首页） |
+| `POST /logout` | 退出当前设备并删除当前会话 | 已登录 |
+| `GET /account` | 「我的账号」页：账号信息、显示姓名、修改密码、登录设备列表 | 已登录 |
+| `POST /account/profile` | 修改本人显示姓名（`display_name`） | 已登录 |
+| `POST /account/password` | 修改本人密码（`current_password`、`new_password`、`confirm_password`；成功后撤销本人全部会话，含当前设备） | 已登录 |
+| `POST /account/sessions/<id>/logout` | 退出本人某个指定设备会话（当前设备会回到登录页） | 已登录（仅本人会话） |
+| `POST /account/sessions/logout-all` | 一键退出本人所有设备（含当前），回到登录页 | 已登录 |
+| `GET/POST /manage/accounts/add` | 添加账号（字段含 `username`、`display_name`、`password`、`confirm_password`、类型/角色/科目或关联学生） | `account.create` |
+| `POST /manage/accounts/<id>/reset` | 重置密码（`password`、`confirm_password`，必须一致；重置后该账号全部登录设备退出） | `account.edit` |
 | `POST /manage/accounts/<id>/toggle` | 启用 / 停用账号 | `account.edit` |
 | `POST /manage/accounts/<id>/role` | 调整账号角色 | `account.assign_role` |
 | `GET/POST /manage/roles/add` | 新建自定义角色 | `role.create` |
@@ -581,6 +593,7 @@ def like_pattern(text):
 | `GET /homework` | 多选作业 / 学生、状态多选、`page` | 查询参数携带当前多选范围与状态，用于刷新与后退保持 |
 | `GET /homework/<id>` | 多选学生、状态多选、`page` | 作业详情绑定单个作业，通过作业选择器切换到其他 `/homework/<id>` |
 | `GET /homework/export.csv` | 多选作业 / 学生 | URL 携带当前选中范围，CSV 内容与文件名仍包含班级信息 |
+| `GET /students/export.csv` | `columns`、`q`、`group`/`s_group`、`s_status`、`export_submit` | 导出当前筛选学生；公开列（学号/姓名/分组）任意登录账号可用，必点系数/状态需学生管理权限；`columns` 为空且带 `export_submit=1` 时提示至少选择一列 |
 
 作业列表仍按文本 `subject` 返回科目标签（历史空值显示「未分科」）；成绩模块已改为科目实体 + 成绩任务（`grade_items`）+ 大考（`exams` / `exam_subjects`）+ 成绩条目（`grade_entries` / `grade_subentries`），单科总评按任务百分制折算后加权，全科汇总按学科等权合成。
 

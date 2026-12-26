@@ -194,6 +194,14 @@ a { color: var(--accent); }
 
 .user-meta { flex: 1 1 auto; min-width: 0; }
 
+.user-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.user-link:hover .user-name { color: var(--accent); }
+
 .user-name {
   font-size: 13px;
   font-weight: 600;
@@ -1803,7 +1811,8 @@ html[data-theme="dark"] .card-details > form {
 .level-bars .bar-row { grid-template-columns: 84px 1fr 76px; }
 .section-gap { margin-top: 18px; }
 .checkbox-row { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
-.checkbox-row input[type="checkbox"] { width: auto; height: auto; }
+.checkbox-row input[type="checkbox"],
+.checkbox-row input[type="radio"] { width: auto; height: auto; }
 
 /* ---------- 等级配置 ---------- */
 

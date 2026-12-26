@@ -4,6 +4,7 @@
   var grid = document.getElementById("studentGrid");
   var pagerEl = document.getElementById("studentPager");
   var searchInput = document.getElementById("studentSearch");
+  var exportLink = document.getElementById("studentExportLink");
   var chipWrap = document.getElementById("studentGroupChips");
   var chips = Array.prototype.slice.call(chipWrap.querySelectorAll(".chip"));
   var state = { page: 1, q: "", group: "" };
@@ -54,8 +55,18 @@
     });
   }
 
+  function syncExportLink() {
+    if (!exportLink) return;
+    var params = new URLSearchParams();
+    params.set("columns", "student_no,name,group_name");
+    if (state.q) params.set("q", state.q);
+    if (state.group) params.set("group", state.group);
+    exportLink.href = "/students/export.csv?" + params.toString();
+  }
+
   function load() {
     if (!root.isConnected) return;
+    syncExportLink();
     var mySeq = (seq += 1);
     var params = new URLSearchParams();
     params.set("page", String(state.page));

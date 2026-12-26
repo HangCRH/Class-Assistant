@@ -3,6 +3,7 @@
 {% block page_title %}学生名单{% endblock %}
 {% block page_desc %}<p>所有已登录账号均可查看，姓名、学号与分组为公开信息</p>{% endblock %}
 {% block topbar_actions %}
+<a class="btn" id="studentExportLink" href="{{ url_for('students_export', columns='student_no,name,group_name') }}">导出名单</a>
 {% if can("student.create") or can("student.edit") %}
 <a class="btn" href="{{ url_for('manage_class') }}#students">管理学生</a>
 {% endif %}

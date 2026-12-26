@@ -58,6 +58,12 @@
 - 搜索使用 `LIKE ? ESCAPE '\'`，并对 `%`、`_`、`\` 转义。
 - 日期时间以 TEXT 存 `YYYY-MM-DD HH:MM:SS`；SQLite 的 `'now'` 是 UTC，需要本地时间时用 `'localtime'`。
 - 学生删除使用软删除（`active = 0`），保留点名与成绩历史。
+- 登录会话改为服务端可撤销：`user_sessions` 表记录 token/账号/设备/浏览器/UA/IP/登录时间/最近活跃/到期时间；Flask session 只保存 `uid` + 随机 `sid`，`auth._before_request` 每次校验会话存在、账号匹配且未过期；服务器启动时 `create_app` 清空 `user_sessions`，所有设备强制重新登录。
+- 账号新增 `display_name`（姓名/显示名），与登录账号名 `username` 分离；`shown_name` 优先级：`display_name` > 学生关联姓名 > 用户名。账号管理、添加/编辑资料、我的账号均支持设置；`/api/accounts` 返回 `display_name` 与 `shown_name`。
+- 我的账号：`/account`（左下角用户卡片进入）、`/account/profile`、`/account/password`、`/account/sessions/<id>/logout`、`/account/sessions/logout-all`；设备列表显示当前设备标记、IP、时间、到期时间，支持逐设备退出与退出所有设备（含当前）。
+- 登录页支持自动退出时间：默认「永久（直到手动退出或服务器重启）」，可选「自定义时长」（数值 + 分钟/小时/天），服务端固定时长到期失效；账号密码修改/管理员重置密码/停用账号均会撤销相关会话。
+- 所有设置新密码的表单都要求确认密码：初始化管理员、添加账号（`confirm_password`）、管理员重置密码（`confirm_password`）、我的账号修改密码（当前密码 + 新密码 + 确认新密码）。
+- 学生导入/导出（无新增依赖，标准库 `csv`）：`services/students.py` 新增 `prepare_student_import`（解析 CSV、表头别名、逐行校验、文件内重复与数据库重复识别）、`import_students`（按 `skip` / `replace` 处理重复，`replace` 更新并恢复已移出学生；按 `skip` / `cancel` 处理错误行）、`list_students_for_export`；路由 `/manage/class/students/import*`（`student.create`，替换需 `student.edit`）、`/students/export.csv`（公开列任意登录可导出，`weight_mult`/`status` 需 `can_access_class`；支持 `columns` 选择与 `s_group`/`group`/`s_status`/`q` 筛选；UTF-8 BOM 浏览器下载）。模板 `templates/manage/student_import.html` + `_student_import_content.html`，学生管理卡片新增导入/导出入口，公开学生名单页新增导出链接。
 - 数据表清单与字段见 [features.md](./features.md) 第 10 节；权限相关表完整 SQL 见 [permissions.md](./permissions.md) 第 3 节。
 - 不造教师表：教师是 `accounts` 中 `type = 'teacher'` 的账号；学生账号是 `type = 'student'` 且 `student_id` 关联在册学生（非空时唯一）。
 

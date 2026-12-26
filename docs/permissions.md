@@ -229,6 +229,9 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | `/students` 查看名单 | 已登录（基线权限，只读公开） |
 | `/students/<id>` 学生详情 | 已登录（基础信息）；本人为学生账号时自动可见点名 / 作业 / 成绩区块；查看其他学生时分别需 `rollcall.view` / `homework.view` / `grades.view`；必点系数与编辑入口 `student.edit` / `student.create` |
 | 班级设置 → 学生管理：添加学生 | `student.create` |
+| 班级设置 → 学生管理：导入学生（上传/预览/确认/下载模板） | `student.create`；预览中选择「替换已有」还需 `student.edit` |
+| 导出学生名单公开列（学号/姓名/分组） | 已登录账号均可 |
+| 导出学生名单必点系数/状态列 | `can_access_class()`（班级设置/任一 student.* 权限） |
 | 班级设置 → 学生管理：调整必点系数 / 编辑 | `student.edit` |
 | 班级设置 → 学生管理：移出 | `student.delete` |
 | `/rollcall` 查看页面 | `rollcall.view` |
@@ -255,6 +258,7 @@ has_perm(key)          # g.is_super_admin or key in g.perms
 | 删除自定义角色 | `role.delete` |
 | `/manage/settings` 查看系统信息 | `settings.view`（页面只读） |
 | `/personalize` 个性化 | 已登录（浏览器本地设置，不需要权限） |
+| `/account` 我的账号（账号信息、显示姓名、修改密码、登录设备管理） | 已登录（只能操作本人账号与本人会话） |
 | `GET /api/class/info` 读取班级信息 | `class.view` |
 
 > 任何页面权限不足都**不整页跳 403**：保留侧边栏，能进入模块时保留模块标签栏，仅在右侧内容区显示「你没有权限查看此页面」（HTTP 状态码仍为 403）。包括没有模块入口权限（如无 `homework.view` 访问 `/homework`、无任何管理中心权限访问 `/manage`）和缺少标签页 / 子页权限（如 `/homework/add` 缺 `homework.manage`、`/grades/edit` 缺 `grades.record`、`/grades/exams` 缺 `grades.manage`）。

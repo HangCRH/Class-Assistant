@@ -66,6 +66,8 @@ def api_accounts():
             {
                 "id": item["id"],
                 "username": item["username"],
+                "display_name": item.get("display_name", ""),
+                "shown_name": item.get("shown_name", item["username"]),
                 "type": item["type"],
                 "role_id": item["role_id"],
                 "role_name": item["role_name"],

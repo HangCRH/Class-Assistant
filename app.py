@@ -4,6 +4,7 @@ import io
 import logging
 import os
 import secrets
+from datetime import timedelta
 from urllib.parse import quote, urlsplit
 
 from flask import (
@@ -24,7 +25,7 @@ import db
 import grades_routes
 import seed
 from services import accounts as accounts_service
-from services import auth, csrf, paging, permissions
+from services import auth, csrf, paging, permissions, user_sessions
 from services import gradebook as stats_service
 from services import homework as homework_service
 from services import roles as roles_service
@@ -225,6 +226,19 @@ def register_routes(app):
             return render_template(partial_template, **context)
         return render_template(full_template, active_tab=active_tab, **context)
 
+    def _start_login_session(conn, account_id, duration_minutes=None):
+        token = user_sessions.create_session(
+            conn,
+            account_id,
+            duration_minutes=duration_minutes,
+            ip=request.remote_addr or "",
+            user_agent=request.headers.get("User-Agent", ""),
+        )
+        session.clear()
+        session.permanent = True
+        session["uid"] = account_id
+        session["sid"] = token
+
     # ---------- 认证 ----------
 
     @app.route("/setup", methods=["GET", "POST"])
@@ -242,8 +256,7 @@ def register_routes(app):
                 conn, username, password, confirm
             )
             if account_id is not None:
-                session.clear()
-                session["uid"] = account_id
+                _start_login_session(conn, account_id)
                 flash("管理员账号已创建，请完善班级信息", "success")
                 return redirect(url_for("manage_class"))
         return render_template("setup.html", error=error, username=username)
@@ -253,19 +266,113 @@ def register_routes(app):
         conn = db.get_db()
         error = None
         username = ""
+        session_duration = "permanent"
+        duration_value = ""
+        duration_unit = "hour"
         if request.method == "POST":
             username = (request.form.get("username") or "").strip()
             password = request.form.get("password") or ""
+            session_duration = (
+                request.form.get("session_duration") or "permanent"
+            ).strip()
+            if session_duration not in ("permanent", "custom"):
+                session_duration = "permanent"
+            duration_value = (request.form.get("duration_value") or "").strip()
+            duration_unit = (request.form.get("duration_unit") or "hour").strip()
+            if duration_unit not in user_sessions.DURATION_UNITS:
+                duration_unit = "hour"
             account, error = accounts_service.authenticate(conn, username, password)
             if account is not None:
-                session.clear()
-                session["uid"] = account["id"]
-                return redirect(url_for("dashboard"))
-        return render_template("login.html", error=error, username=username)
+                duration_minutes, duration_error = user_sessions.parse_duration(
+                    session_duration, duration_value, duration_unit
+                )
+                if duration_error:
+                    error = duration_error
+                else:
+                    _start_login_session(conn, account["id"], duration_minutes)
+                    return redirect(url_for("dashboard"))
+        return render_template(
+            "login.html",
+            error=error,
+            username=username,
+            session_duration=session_duration,
+            duration_value=duration_value,
+            duration_unit=duration_unit,
+        )
 
     @app.route("/logout", methods=["POST"])
     def logout():
+        conn = db.get_db()
+        sid = session.get("sid")
+        uid = session.get("uid")
+        if sid and uid:
+            user_sessions.revoke_token(conn, sid, uid)
         session.clear()
+        return redirect(url_for("login"))
+
+    @app.route("/account")
+    def account_page():
+        conn = db.get_db()
+        account = g.account
+        linked_student = None
+        if account["type"] == "student" and account["student_id"]:
+            linked_student = students_service.get_student(
+                conn, account["student_id"], include_inactive=True
+            )
+        sessions = user_sessions.list_sessions(conn, account["id"])
+        return render_template(
+            "account.html",
+            account=account,
+            linked_student=linked_student,
+            sessions=sessions,
+            current_session_id=g.session_id,
+        )
+
+    @app.route("/account/profile", methods=["POST"])
+    def account_profile_save():
+        ok, message = accounts_service.update_display_name(
+            db.get_db(), g.account["id"], request.form.get("display_name", "")
+        )
+        flash(message, "success" if ok else "error")
+        return redirect(url_for("account_page"))
+
+    @app.route("/account/password", methods=["POST"])
+    def account_password_change():
+        ok, message = accounts_service.change_password(
+            db.get_db(),
+            g.account["id"],
+            request.form.get("current_password") or "",
+            request.form.get("new_password") or "",
+            request.form.get("confirm_password") or "",
+        )
+        if ok:
+            session.clear()
+            flash(message, "success")
+            return redirect(url_for("login"))
+        flash(message, "error")
+        return redirect(url_for("account_page"))
+
+    @app.route("/account/sessions/<int:session_id>/logout", methods=["POST"])
+    def account_session_logout(session_id):
+        conn = db.get_db()
+        row = user_sessions.get_session(conn, session_id, g.account["id"])
+        if row is None:
+            flash("登录设备不存在或已退出", "error")
+            return redirect(url_for("account_page"))
+        is_current = session_id == g.session_id
+        user_sessions.revoke_session(conn, session_id, g.account["id"])
+        if is_current:
+            session.clear()
+            flash("当前设备已退出，请重新登录", "success")
+            return redirect(url_for("login"))
+        flash("该设备已退出登录", "success")
+        return redirect(url_for("account_page"))
+
+    @app.route("/account/sessions/logout-all", methods=["POST"])
+    def account_sessions_logout_all():
+        user_sessions.revoke_all_for_account(db.get_db(), g.account["id"])
+        session.clear()
+        flash("已退出所有设备", "success")
         return redirect(url_for("login"))
 
     # ---------- 首页 ----------
@@ -986,6 +1093,177 @@ def register_routes(app):
         flash(message, "success" if ok else "error")
         return _class_students_redirect(request.form)
 
+    def _read_student_csv_upload():
+        upload = request.files.get("csv_file")
+        if upload is None or not (upload.filename or "").strip():
+            return None, None, "请选择要导入的 CSV 文件"
+        filename = upload.filename.strip()
+        if not filename.lower().endswith(".csv"):
+            return None, filename, "请上传 .csv 格式的文件"
+        raw = upload.read()
+        if not raw:
+            return None, filename, "CSV 文件为空"
+        if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
+            encodings = ("utf-16", "utf-8-sig", "gb18030")
+        else:
+            encodings = ("utf-8-sig", "gb18030")
+        for encoding in encodings:
+            try:
+                return raw.decode(encoding), filename, None
+            except UnicodeDecodeError:
+                continue
+        return None, filename, "CSV 文件编码无法识别，请使用 UTF-8 或 GBK 编码"
+
+    @app.route("/manage/class/students/import")
+    @require_perm("student.create")
+    def manage_student_import():
+        return render_manage(
+            "manage/student_import.html",
+            "manage/_student_import_content.html",
+            "class",
+            preview=None,
+            csv_text="",
+            filename="",
+        )
+
+    @app.route("/manage/class/students/import/preview", methods=["POST"])
+    @require_perm("student.create")
+    def manage_student_import_preview():
+        conn = db.get_db()
+        text, filename, error = _read_student_csv_upload()
+        if error:
+            flash(error, "error")
+            return redirect(url_for("manage_student_import"))
+        preview, error = students_service.prepare_student_import(conn, text)
+        if error:
+            flash(error, "error")
+            return redirect(url_for("manage_student_import"))
+        return render_manage(
+            "manage/student_import.html",
+            "manage/_student_import_content.html",
+            "class",
+            preview=preview,
+            csv_text=text,
+            filename=filename,
+        )
+
+    @app.route("/manage/class/students/import/confirm", methods=["POST"])
+    @require_perm("student.create")
+    def manage_student_import_confirm():
+        conn = db.get_db()
+        csv_text = request.form.get("csv_text") or ""
+        if not csv_text.strip():
+            flash("导入内容已失效，请重新上传 CSV 文件", "error")
+            return redirect(url_for("manage_student_import"))
+        preview, error = students_service.prepare_student_import(conn, csv_text)
+        if error:
+            flash(error, "error")
+            return redirect(url_for("manage_student_import"))
+        duplicate_action = (request.form.get("duplicate_action") or "skip").strip()
+        error_action = (request.form.get("error_action") or "skip").strip()
+        if duplicate_action == "cancel" or error_action == "cancel":
+            flash("已取消导入，未写入任何学生", "success")
+            return redirect(url_for("manage_student_import"))
+        if duplicate_action == "replace" and not can("student.edit"):
+            return permissions.forbidden_response("student.edit")
+        ok, message = students_service.import_students(
+            conn,
+            preview["entries"],
+            duplicate_action=duplicate_action,
+            error_action=error_action,
+        )
+        flash(message, "success" if ok else "error")
+        if ok:
+            return redirect(url_for("manage_class") + "#students")
+        return redirect(url_for("manage_student_import"))
+
+    @app.route("/manage/class/students/import/template.csv")
+    @require_perm("student.create")
+    def manage_student_import_template():
+        buffer = io.StringIO(newline="")
+        buffer.write("\ufeff")
+        writer = csv.writer(buffer)
+        writer.writerow(["学号", "姓名", "分组", "必点系数"])
+        writer.writerow(["24001", "张三", "第一组", "1.0"])
+        response = Response(
+            buffer.getvalue().encode("utf-8"), mimetype="text/csv; charset=utf-8"
+        )
+        response.headers["Content-Disposition"] = (
+            'attachment; filename="student-import-template.csv"; '
+            "filename*=UTF-8''" + quote("学生导入模板.csv")
+        )
+        return response
+
+    @app.route("/students/export.csv")
+    def students_export():
+        conn = db.get_db()
+        can_manage_students = permissions.can_access_class()
+        raw_columns = request.args.get("columns")
+        if raw_columns is None:
+            requested_columns = list(students_service.PUBLIC_EXPORT_COLUMNS)
+        else:
+            requested_columns = [
+                part.strip()
+                for part in raw_columns.split(",")
+                if part.strip() in students_service.EXPORT_COLUMN_ORDER
+            ]
+        if request.args.get("export_submit") == "1" and not requested_columns:
+            flash("请至少选择一列再导出", "error")
+            if can_manage_students:
+                return redirect(url_for("manage_class") + "#students")
+            return redirect(url_for("students_list"))
+        if any(
+            column in students_service.PROTECTED_EXPORT_COLUMNS
+            for column in requested_columns
+        ) and not can_manage_students:
+            return permissions.forbidden_response("class.view")
+        selected_columns = [
+            column
+            for column in students_service.EXPORT_COLUMN_ORDER
+            if column in requested_columns
+        ] or list(students_service.PUBLIC_EXPORT_COLUMNS)
+        group = (
+            request.args.get("s_group") or request.args.get("group") or ""
+        ).strip()
+        q = (request.args.get("q") or "").strip()[:50]
+        if can_manage_students:
+            status = request.args.get("s_status", "1")
+            if status not in ("0", "1", ""):
+                status = "1"
+        else:
+            status = "1"
+        students = students_service.list_students_for_export(
+            conn, group=group, status=status, q=q
+        )
+        buffer = io.StringIO(newline="")
+        buffer.write("\ufeff")
+        writer = csv.writer(buffer)
+        writer.writerow(
+            [students_service.EXPORT_COLUMN_LABELS[column] for column in selected_columns]
+        )
+        for student in students:
+            row_values = []
+            for column in selected_columns:
+                if column == "student_no":
+                    row_values.append(student["student_no"])
+                elif column == "name":
+                    row_values.append(student["name"])
+                elif column == "group_name":
+                    row_values.append(student["group_name"])
+                elif column == "weight_mult":
+                    row_values.append("%g" % float(student["weight_mult"]))
+                elif column == "status":
+                    row_values.append("在册" if student["active"] else "已移出")
+            writer.writerow(row_values)
+        response = Response(
+            buffer.getvalue().encode("utf-8"), mimetype="text/csv; charset=utf-8"
+        )
+        response.headers["Content-Disposition"] = (
+            'attachment; filename="students.csv"; '
+            "filename*=UTF-8''" + quote("学生名单.csv")
+        )
+        return response
+
     @app.route("/manage/class/teachers/<int:account_id>/edit", methods=["POST"])
     @require_perm("account.edit")
     def manage_teacher_edit(account_id):
@@ -1002,6 +1280,7 @@ def register_routes(app):
             request.form.get("subject", ""),
             student_id=request.form.get("student_id"),
             update_student_link=target["type"] == "student",
+            display_name=request.form.get("display_name", ""),
         )
         flash(message, "success" if ok else "error")
         default_url = url_for("manage_class") + "#teachers"
@@ -1027,6 +1306,7 @@ def register_routes(app):
         conn = db.get_db()
         form = {
             "username": "",
+            "display_name": "",
             "subject": "",
             "type": request.args.get("type") or "teacher",
             "role_id": "",
@@ -1037,6 +1317,7 @@ def register_routes(app):
         if request.method == "POST":
             form = {
                 "username": (request.form.get("username") or "").strip(),
+                "display_name": (request.form.get("display_name") or "").strip(),
                 "subject": (request.form.get("subject") or "").strip(),
                 "type": request.form.get("type") or "teacher",
                 "role_id": (request.form.get("role_id") or "").strip(),
@@ -1053,6 +1334,8 @@ def register_routes(app):
                 request.form.get("role_id") or "",
                 form["subject"],
                 student_id=form["student_id"],
+                display_name=form["display_name"],
+                confirm_password=request.form.get("confirm_password") or "",
             )
             if ok:
                 flash(message, "success")
@@ -1118,7 +1401,11 @@ def register_routes(app):
         ):
             return permissions.forbidden_response("account.view")
         ok, message = accounts_service.reset_password(
-            conn, g.actor, target, request.form.get("password") or ""
+            conn,
+            g.actor,
+            target,
+            request.form.get("password") or "",
+            request.form.get("confirm_password") or "",
         )
         flash(message, "success" if ok else "error")
         default_url = url_for("manage_account_detail", account_id=account_id)
@@ -1332,6 +1619,7 @@ def create_app(config=None):
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_SECURE"] = _env_flag("CLASSMATE_COOKIE_SECURE")
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=3650)
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
     _configure_logging(app)
@@ -1350,6 +1638,9 @@ def create_app(config=None):
         try:
             db.apply_schema(conn)
             seed.init_system_data(conn)
+            cleared = user_sessions.clear_all(conn)
+            if cleared:
+                app.logger.info("已清除 %d 个历史登录会话", cleared)
         finally:
             conn.close()
 

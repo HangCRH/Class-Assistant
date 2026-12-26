@@ -66,10 +66,10 @@
 
     <div class="sidebar-footer">
       <div class="user-card">
-        <div class="user-meta">
+        <a class="user-meta user-link" href="{{ url_for('account_page') }}" title="我的账号">
           <div class="user-name">{{ current_account.shown_name }}</div>
           <div class="user-role">{{ current_role.name if current_role else "" }}</div>
-        </div>
+        </a>
         <form method="post" action="{{ url_for('logout') }}">
           {{ csrf_field() }}
           <button type="submit" class="logout-btn">退出</button>

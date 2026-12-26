@@ -273,6 +273,7 @@ def apply_schema(conn):
     if legacy_grades:
         _import_legacy_grades(conn)
     _ensure_column(conn, "assignments", "subject", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(conn, "accounts", "display_name", "TEXT NOT NULL DEFAULT ''")
     _migrate_submissions_status(conn)
     _migrate_grade_levels(conn)
     _ensure_subjects_from_accounts(conn)

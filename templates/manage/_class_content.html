@@ -43,6 +43,31 @@
     <div class="card-actions">
       <a class="link" href="{{ url_for('students_list') }}">查看公开名单</a>
       {% if can("student.create") %}
+      <a class="btn" href="{{ url_for('manage_student_import') }}">导入学生</a>
+      {% endif %}
+      <details class="inline-details card-details">
+        <summary class="btn">导出学生</summary>
+        <form method="get" action="{{ url_for('students_export') }}" class="inline-form-grid">
+          <input type="hidden" name="s_group" value="{{ s_group }}">
+          <input type="hidden" name="s_status" value="{{ s_status }}">
+          <input type="hidden" name="export_submit" value="1">
+          <div class="form-row form-row-wide">
+            <label>导出列（至少一列）</label>
+            <label class="checkbox-row"><input type="checkbox" name="columns" value="student_no" checked><span>学号</span></label>
+            <label class="checkbox-row"><input type="checkbox" name="columns" value="name" checked><span>姓名</span></label>
+            <label class="checkbox-row"><input type="checkbox" name="columns" value="group_name" checked><span>分组</span></label>
+            {% if can_access_class() %}
+            <label class="checkbox-row"><input type="checkbox" name="columns" value="weight_mult" checked><span>必点系数</span></label>
+            <label class="checkbox-row"><input type="checkbox" name="columns" value="status" checked><span>状态</span></label>
+            {% endif %}
+          </div>
+          <div class="form-actions form-row-wide">
+            <button type="button" class="btn" data-details-cancel>取消</button>
+            <button type="submit" class="btn btn-primary">导出 CSV</button>
+          </div>
+        </form>
+      </details>
+      {% if can("student.create") %}
       <details class="inline-details card-details">
         <summary class="btn btn-primary">添加学生</summary>
         <form method="post" action="{{ url_for('manage_student_add') }}" class="inline-form-grid">
@@ -170,12 +195,13 @@
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>用户名</th><th>科目</th><th>角色</th><th>状态</th><th>操作</th></tr>
+        <tr><th>用户名</th><th>姓名</th><th>科目</th><th>角色</th><th>状态</th><th>操作</th></tr>
       </thead>
       <tbody>
         {% for teacher in teachers %}
         <tr>
           <td><a class="link-plain" href="{{ url_for('manage_account_detail', account_id=teacher.id) }}?from=teachers">{{ teacher.username }}</a></td>
+          <td>{{ teacher.display_name or "—" }}</td>
           <td>{{ teacher.subject or "—" }}</td>
           <td>{{ teacher.role_name }}</td>
           <td>{% if teacher.active %}<span class="tag success">启用</span>{% else %}<span class="tag muted">停用</span>{% endif %}</td>

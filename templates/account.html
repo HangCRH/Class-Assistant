@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}我的账号 {{ site_title }}{% endblock %}
+{% block page_title %}我的账号{% endblock %}
+{% block page_desc %}<p>查看账号信息、管理登录设备与修改密码</p>{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{ account.shown_name }}</h2>
+      <p>
+        <span>{{ "老师" if account.type == "teacher" else "学生" }}</span>
+        <span>{{ account.role_name }}</span>
+        {% if account.subject %}<span>{{ account.subject }}</span>{% endif %}
+        <span>{{ "启用" if account.active else "停用" }}</span>
+      </p>
+    </div>
+    <div class="card-actions">
+      <a class="link" href="{{ url_for('personalize_page') }}">个性化设置</a>
+    </div>
+  </div>
+  <div class="info-grid">
+    <div class="info-item"><span class="info-label">账号名（登录用户名）</span><span class="info-value">{{ account.username }}</span></div>
+    <div class="info-item"><span class="info-label">姓名（显示名）</span><span class="info-value">{{ account.display_name or "未设置" }}</span></div>
+    <div class="info-item"><span class="info-label">账号类型</span><span class="info-value">{{ "老师" if account.type == "teacher" else "学生" }}</span></div>
+    <div class="info-item"><span class="info-label">角色</span><span class="info-value">{{ account.role_name }}</span></div>
+    {% if account.type == "teacher" %}
+    <div class="info-item"><span class="info-label">任教学科</span><span class="info-value">{{ account.subject or "—" }}</span></div>
+    {% else %}
+    <div class="info-item">
+      <span class="info-label">关联学生</span>
+      <span class="info-value">
+        {% if linked_student %}
+        {{ linked_student.student_no }} {{ linked_student.name }}{% if not linked_student.active %}<span class="tag muted">已移出</span>{% endif %}
+        {% else %}
+        <span class="tag warning">未关联</span>
+        {% endif %}
+      </span>
+    </div>
+    {% endif %}
+    <div class="info-item"><span class="info-label">状态</span><span class="info-value">{{ "启用" if account.active else "停用" }}</span></div>
+    <div class="info-item"><span class="info-label">创建时间</span><span class="info-value">{{ account.created_at }}</span></div>
+  </div>
+
+  <div class="card-head compact section-gap">
+    <div>
+      <h2>显示姓名</h2>
+      <p><span>与登录账号名分离；留空时老师显示账号名，学生优先显示关联学生姓名</span></p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('account_profile_save') }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="display_name">姓名</label>
+      <input id="display_name" name="display_name" type="text" maxlength="50" value="{{ account.display_name }}" placeholder="留空使用默认显示名">
+    </div>
+    <div class="form-actions form-row-wide">
+      <button type="submit" class="btn btn-primary">保存姓名</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>修改密码</h2>
+      <p><span>修改成功后，所有设备（包括当前设备）都会退出登录，需要用新密码重新登录</span></p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('account_password_change') }}" class="form-grid">
+    {{ csrf_field() }}
+    <div class="form-row">
+      <label for="current_password">当前密码</label>
+      <input id="current_password" name="current_password" type="password" required autocomplete="current-password">
+    </div>
+    <div class="form-row">
+      <label for="new_password">新密码</label>
+      <input id="new_password" name="new_password" type="password" minlength="6" required autocomplete="new-password" placeholder="至少 6 位">
+    </div>
+    <div class="form-row">
+      <label for="confirm_password">确认新密码</label>
+      <input id="confirm_password" name="confirm_password" type="password" minlength="6" required autocomplete="new-password" placeholder="再次输入新密码">
+    </div>
+    <div class="form-actions form-row-wide">
+      <button type="submit" class="btn btn-primary">修改密码</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>已登录设备</h2>
+      <p><span>共 {{ sessions|length }} 个登录会话；服务器重启时会清除所有会话，所有设备需重新登录</span></p>
+    </div>
+    <div class="card-actions">
+      <form method="post" action="{{ url_for('account_sessions_logout_all') }}" data-confirm="确定退出所有设备吗？当前设备也需要重新登录。" class="inline-action">
+        {{ csrf_field() }}
+        <button type="submit" class="btn btn-small btn-danger">退出所有设备</button>
+      </form>
+    </div>
+  </div>
+  {% if sessions %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>设备</th><th>IP</th><th>登录时间</th><th>最近活跃</th><th>到期时间</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {% for item in sessions %}
+        <tr>
+          <td>
+            {{ item.device_label or "未知设备" }}
+            {% if item.id == current_session_id %}<span class="tag success">当前设备</span>{% endif %}
+          </td>
+          <td>{{ item.ip or "—" }}</td>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.last_seen_at }}</td>
+          <td>{% if item.expires_at %}{{ item.expires_at }}{% else %}<span class="tag">永久（直到退出或重启）</span>{% endif %}</td>
+          <td class="actions-cell">
+            {% if item.id == current_session_id %}
+            <span class="muted">当前会话</span>
+            {% else %}
+            <form method="post" action="{{ url_for('account_session_logout', session_id=item.id) }}" data-confirm="确定退出该设备吗？" class="inline-action">
+              {{ csrf_field() }}
+              <button type="submit" class="btn btn-small btn-danger">退出该设备</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">当前没有登录会话</div>
+  {% endif %}
+</section>
+{% endblock %}
