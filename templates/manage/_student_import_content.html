@@ -3,7 +3,7 @@
     <div>
       <a class="link" href="{{ url_for('manage_class') }}#students">← 返回学生管理</a>
       <h2>{% if preview %}导入预览{% else %}导入学生{% endif %}</h2>
-      <p><span>上传 CSV 文件，先预览确认再写入；不安装任何额外依赖</span></p>
+      <p><span>上传 CSV 文件，先预览确认再写入</span></p>
     </div>
     <div class="card-actions">
       <a class="btn" href="{{ url_for('manage_student_import_template') }}">下载 CSV 模板</a>

@@ -19,7 +19,7 @@
     <div class="form-row">
       <label for="session_duration">自动退出时间</label>
       <select id="session_duration" name="session_duration">
-        <option value="permanent" {% if session_duration|default('permanent') == 'permanent' %}selected{% endif %}>永久（直到手动退出或服务器重启）</option>
+        <option value="permanent" {% if session_duration|default('permanent') == 'permanent' %}selected{% endif %}>永久（直到手动退出或系统重启）</option>
         <option value="custom" {% if session_duration == 'custom' %}selected{% endif %}>自定义时长</option>
       </select>
     </div>

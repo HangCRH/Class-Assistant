@@ -90,7 +90,7 @@
   <div class="card-head">
     <div>
       <h2>已登录设备</h2>
-      <p><span>共 {{ sessions|length }} 个登录会话；服务器重启时会清除所有会话，所有设备需重新登录</span></p>
+      <p><span>共 {{ sessions|length }} 台已登录设备；系统重启后所有设备需重新登录</span></p>
     </div>
     <div class="card-actions">
       <form method="post" action="{{ url_for('account_sessions_logout_all') }}" data-confirm="确定退出所有设备吗？当前设备也需要重新登录。" class="inline-action">
@@ -118,7 +118,7 @@
           <td>{% if item.expires_at %}{{ item.expires_at }}{% else %}<span class="tag">永久（直到退出或重启）</span>{% endif %}</td>
           <td class="actions-cell">
             {% if item.id == current_session_id %}
-            <span class="muted">当前会话</span>
+            <span class="muted">当前设备</span>
             {% else %}
             <form method="post" action="{{ url_for('account_session_logout', session_id=item.id) }}" data-confirm="确定退出该设备吗？" class="inline-action">
               {{ csrf_field() }}
@@ -132,7 +132,7 @@
     </table>
   </div>
   {% else %}
-  <div class="empty">当前没有登录会话</div>
+  <div class="empty">当前没有已登录设备</div>
   {% endif %}
 </section>
 {% endblock %}
